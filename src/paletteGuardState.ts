@@ -14,6 +14,8 @@ export type PaletteGuardState = {
   mountPoint?: HTMLElement;
   /** Last element that held focus inside the palette. */
   lastFocus?: HTMLElement;
+  /** Popovers the page has opened: they can cover the palette (see content.tsx). */
+  popovers?: Set<Element>;
   /** Set once the guard has registered its listeners. */
   guardLoaded?: boolean;
   /** Set once the palette bundle has registered its message listener. */

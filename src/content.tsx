@@ -126,6 +126,15 @@ function modalElements(root: Document | ShadowRoot, found: Element[] = []) {
   return found;
 }
 
+/** Whether something in the top layer covers the palette or keeps focus from it. */
+function isCovered(palette: Palette) {
+  // Searching a large page takes longer than the whole open, so do that only
+  // when focus did not reach the palette, as under a modal dialog.
+  return document.fullscreenElement !== null ||
+    [...guardState.popovers ?? []].some((element) => element !== palette.host && element.matches(":popover-open")) ||
+    (palette.shadow.activeElement === null && document.querySelector(":modal") !== null);
+}
+
 /**
  * Nothing in the page's normal layer can cover the palette, but a modal dialog,
  * a full-screen element or a popover (the browser's "top layer") does, and the
@@ -133,7 +142,7 @@ function modalElements(root: Document | ShadowRoot, found: Element[] = []) {
  * joins the top layer, inside the blocking element.
  */
 function ensureReachable(palette: Palette) {
-  if (document.querySelector(":modal, :popover-open")) {
+  if (isCovered(palette)) {
     void bringToTopLayer(palette);
     return;
   }

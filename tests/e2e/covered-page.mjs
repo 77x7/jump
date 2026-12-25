@@ -49,6 +49,34 @@ await run({}, async (browser, check) => {
   await works("dialog in a closed shadow root");
   await page.reload();
   await sleep(1500);
+  // A popover covers the palette without keeping focus from it.
+  const popover = (name) => page.evaluate((action) => {
+    let box = document.getElementById("popover");
+    if (!box) {
+      box = Object.assign(document.createElement("div"), { id: "popover", popover: "manual", textContent: "Popover" });
+      box.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;background:#333";
+      document.body.append(box);
+    }
+    box[action]();
+  }, name);
+  const onTop = () => page.evaluate(() => {
+    const host = document.getElementById("jump-command-palette");
+    return { host: Boolean(host), topLayer: Boolean(host?.matches(":popover-open")) };
+  });
+  await popover("showPopover");
+  await command("open-palette");
+  await sleep(300);
+  check("popover: the palette is above it", (await onTop()).topLayer, await onTop());
+  await press(page, "Escape");
+  await sleep(500);
+  await works("popover");
+  await popover("hidePopover");
+  await sleep(500);
+  await command("open-palette");
+  await sleep(300);
+  check("popover closed: the palette opens normally", (await onTop()).host && !(await onTop()).topLayer, await onTop());
+  await press(page, "Escape");
+  await sleep(500);
   // A dialog that opens over an open palette.
   await command("open-palette");
   await sleep(300);

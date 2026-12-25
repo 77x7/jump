@@ -190,9 +190,23 @@ function handlePageEvent(event: Event) {
   if (forwarded.defaultPrevented) event.preventDefault();
 }
 
+// Keeps the page's open popovers at hand, so that opening the palette need not
+// search the whole page for them. Popovers removed without closing stay listed
+// until the next one opens; whoever reads the set checks each one.
+function trackPopovers(popovers: Set<Element>) {
+  document.querySelectorAll(":popover-open").forEach((element) => popovers.add(element));
+  window.addEventListener("beforetoggle", (event) => {
+    if (!(event.target instanceof Element)) return;
+    for (const element of popovers) if (!element.isConnected) popovers.delete(element);
+    if (event.newState === "open") popovers.add(event.target);
+    else popovers.delete(event.target);
+  }, { capture: true });
+}
+
 // Also injected on demand (tabs older than the extension): register only once.
 if (!state.guardLoaded) {
   state.guardLoaded = true;
+  trackPopovers(state.popovers = new Set());
   for (const type of FORWARDED_EVENT_TYPES) {
     window.addEventListener(type, handlePageEvent, { capture: true });
   }
