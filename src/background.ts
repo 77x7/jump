@@ -1,5 +1,6 @@
 import { parsePreviewEntries, retainOpenTabPreviews, type PreviewEntry } from "./previewCache";
 import { getStoredSettings, pinnedTabIdentity, saveStoredSettings } from "./settings";
+import { thumbnailAllowed } from "./thumbnails";
 import type { BookmarkItem, BrowserMessage, PaletteTab, TabList, TabPreview, UserSettings } from "./types";
 
 const PREVIEW_CACHE_PREFIX = "tab-preview-v2:";
@@ -159,6 +160,7 @@ async function capturePreview(tabId: number, windowId: number) {
   try {
     const tab = await chrome.tabs.get(tabId);
     if (overlayTabIds.has(tabId) || !tab.active || tab.discarded || !tab.url) return null;
+    if (!thumbnailAllowed(await cachedSettings(), tab.url)) return null;
 
     const capturedDataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: "png" });
     const currentTab = await chrome.tabs.get(tabId);
@@ -226,9 +228,10 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 
 // The palette script is declared in the manifest, so every page loads it and
 // preloads the palette. Tabs opened before the extension was installed or
-// reloaded have no copy: it is injected there on the first open. It runs in the
-// same isolated world as the keyboard guard, so they share state.
+// reloaded have no working copy: it is injected there on the first open, with
+// the keyboard guard, whose state it shares.
 const PALETTE_SCRIPT = "assets/content.js";
+const GUARD_SCRIPT = "assets/keyguard.js";
 
 // One injection per tab at a time: a second open that arrives while the first
 // injection is still running waits for it instead of evaluating the bundle twice.
@@ -237,7 +240,7 @@ const pendingInjections = new Map<number, Promise<boolean>>();
 function injectPalette(tabId: number) {
   const pending = pendingInjections.get(tabId);
   if (pending) return pending;
-  const injection = chrome.scripting.executeScript({ target: { tabId }, files: [PALETTE_SCRIPT] })
+  const injection = chrome.scripting.executeScript({ target: { tabId }, files: [GUARD_SCRIPT, PALETTE_SCRIPT] })
     .then(() => true, () => false) // Browser-owned pages (chrome://, the Web Store) cannot host the palette.
     .finally(() => pendingInjections.delete(tabId));
   pendingInjections.set(tabId, injection);
@@ -365,11 +368,18 @@ function invalidateTabs() {
   chrome.windows.onRemoved,
 ].forEach((event) => (event as { addListener(callback: () => void): void }).addListener(invalidateTabs));
 
-chrome.storage.onChanged.addListener((_changes, areaName) => {
+chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "sync" && areaName !== "local") return;
   settingsCache = undefined;
   invalidateTabs();
+  if ("showThumbnails" in changes || "thumbnailBlocklist" in changes) void removeDisallowedPreviews();
 });
+
+/** Turning thumbnails off, or blocking a site, also deletes the ones already taken. */
+async function removeDisallowedPreviews() {
+  const [settings] = await Promise.all([cachedSettings(), previewIndexReady]);
+  await removeCachedPreviews([...previewIndex].filter(([, { url }]) => !thumbnailAllowed(settings, url)).map(([tabId]) => tabId));
+}
 
 async function openPaletteData() {
   const [tabs, settings] = await Promise.all([
@@ -612,11 +622,16 @@ async function sendToPalette(message: BrowserMessage) {
 // tab selected there; otherwise it closes the current tab, as Ctrl+W would.
 async function closeSelectedOrCurrentTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (palettePopupPort || (tab?.id !== undefined && overlayTabIds.has(tab.id))) {
+  if (palettePopupPort) {
     await sendToPalette({ type: "request-close-selected-tab" });
     return;
   }
-  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id).catch(() => undefined);
+  if (tab?.id === undefined) return;
+  // Ask the page: this worker may have restarted since the palette opened and
+  // forgotten about it, and closing the wrong tab loses the user's work.
+  const answer: unknown = await chrome.tabs.sendMessage(tab.id, { type: "request-close-selected-tab" } satisfies BrowserMessage).catch(() => undefined);
+  const showing = typeof answer === "object" && answer !== null && "showing" in answer && answer.showing === true;
+  if (!showing) await chrome.tabs.remove(tab.id).catch(() => undefined);
 }
 
 async function openSearchPalette() {

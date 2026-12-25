@@ -1,5 +1,6 @@
 import type { AppearanceScheme, ColorScheme, ColorTheme, CustomTheme, PalettePosition, PaletteViewMode, PinnedTab, TabSwitchMode, ThemeId, ThemeOverrides, UserSettings, ViewMode } from "./types";
 import { DARK_VARIANT, LIGHT_THEMES, LIGHT_VARIANT, isColorTheme, parseColorTheme } from "./themes.ts";
+import { normalizeSite } from "./thumbnails.ts";
 import { isThemeId, parseCustomThemes, parseThemeOverrides } from "./themeLibrary.ts";
 
 export { THEMES, themeForScheme, themesForScheme, type ThemeInfo } from "./themes.ts";
@@ -18,6 +19,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   paletteViewMode: "collapsed",
   paletteOpacity: 0.84,
   paletteBlur: 40,
+  showThumbnails: true,
+  thumbnailBlocklist: [],
   pinnedTabs: [],
   palettePosition: { x: 0.5, y: 0.28 },
 };
@@ -85,6 +88,7 @@ function isPaletteViewMode(value: unknown): value is PaletteViewMode {
 }
 
 export const MAX_PALETTE_BLUR = 40;
+const MAX_BLOCKED_SITES = 200;
 
 function parsePaletteOpacity(value: unknown) {
   return typeof value === "number" && Number.isFinite(value)
@@ -96,6 +100,12 @@ function parsePaletteBlur(value: unknown) {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.min(MAX_PALETTE_BLUR, Math.max(0, value))
     : DEFAULT_SETTINGS.paletteBlur;
+}
+
+function parseBlocklist(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const sites = value.map((site) => typeof site === "string" ? normalizeSite(site) : "").filter(Boolean);
+  return [...new Set(sites)].slice(0, MAX_BLOCKED_SITES);
 }
 
 function isBoolean(value: unknown): value is boolean {
@@ -195,13 +205,19 @@ export function parseStoredSettings(value: unknown): UserSettings {
   const paletteBlur = "paletteBlur" in value
     ? parsePaletteBlur(value.paletteBlur)
     : DEFAULT_SETTINGS.paletteBlur;
+  const showThumbnails = "showThumbnails" in value && isBoolean(value.showThumbnails)
+    ? value.showThumbnails
+    : DEFAULT_SETTINGS.showThumbnails;
+  const thumbnailBlocklist = "thumbnailBlocklist" in value
+    ? parseBlocklist(value.thumbnailBlocklist)
+    : DEFAULT_SETTINGS.thumbnailBlocklist;
   const pinnedTabs = "pinnedTabs" in value
     ? parsePinnedTabs(value.pinnedTabs)
     : "pinnedTabIds" in value
       ? parseLegacyPinnedTabs(value.pinnedTabIds)
       : DEFAULT_SETTINGS.pinnedTabs;
   const palettePosition = "palettePosition" in value ? parsePalettePosition(value.palettePosition) : DEFAULT_SETTINGS.palettePosition;
-  return { viewMode, lightTheme, darkTheme, colorScheme, themeOverrides, customThemes, disableMouseTabSwitcher, disableMouseCommandPalette, disableMouseBookmarks, tabSwitchMode, paletteViewMode, paletteOpacity, paletteBlur, pinnedTabs, palettePosition };
+  return { viewMode, lightTheme, darkTheme, colorScheme, themeOverrides, customThemes, disableMouseTabSwitcher, disableMouseCommandPalette, disableMouseBookmarks, tabSwitchMode, paletteViewMode, paletteOpacity, paletteBlur, showThumbnails, thumbnailBlocklist, pinnedTabs, palettePosition };
 }
 
 function parseSettingsUpdate(value: unknown): Partial<UserSettings> {
@@ -234,6 +250,8 @@ function parseSettingsUpdate(value: unknown): Partial<UserSettings> {
     ...( "paletteBlur" in value && typeof value.paletteBlur === "number" && Number.isFinite(value.paletteBlur)
       ? { paletteBlur: parsePaletteBlur(value.paletteBlur) }
       : {}),
+    ...( "showThumbnails" in value && isBoolean(value.showThumbnails) ? { showThumbnails: value.showThumbnails } : {}),
+    ...( "thumbnailBlocklist" in value ? { thumbnailBlocklist: parseBlocklist(value.thumbnailBlocklist) } : {}),
     ...( "pinnedTabs" in value ? { pinnedTabs: parsePinnedTabs(value.pinnedTabs) } : {}),
     ...( "pinnedTabIds" in value && Array.isArray(value.pinnedTabIds)
       ? { pinnedTabs: parseLegacyPinnedTabs(value.pinnedTabIds) }
@@ -284,6 +302,8 @@ async function readChromeLocalSettings() {
     "paletteViewMode",
     "paletteOpacity",
     "paletteBlur",
+    "showThumbnails",
+    "thumbnailBlocklist",
     "pinnedTabs",
     "pinnedTabIds",
     "palettePosition",
@@ -321,6 +341,8 @@ export async function getStoredSettings(): Promise<UserSettings> {
         "paletteViewMode",
         "paletteOpacity",
         "paletteBlur",
+        "showThumbnails",
+        "thumbnailBlocklist",
         "pinnedTabs",
         "pinnedTabIds",
         "palettePosition",

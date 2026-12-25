@@ -620,6 +620,10 @@
   grid-template-columns: repeat(3, 1fr);
 }
 
+.popup-segmented-second {
+  margin-top: 8px;
+}
+
 .popup-segmented-item {
   height: 28px;
   display: flex;

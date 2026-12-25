@@ -190,8 +190,12 @@ function handlePageEvent(event: Event) {
   if (forwarded.defaultPrevented) event.preventDefault();
 }
 
-for (const type of FORWARDED_EVENT_TYPES) {
-  window.addEventListener(type, handlePageEvent, { capture: true });
+// Also injected on demand (tabs older than the extension): register only once.
+if (!state.guardLoaded) {
+  state.guardLoaded = true;
+  for (const type of FORWARDED_EVENT_TYPES) {
+    window.addEventListener(type, handlePageEvent, { capture: true });
+  }
+  window.addEventListener("focusin", keepFocusOutOfFrames, { capture: true });
+  window.addEventListener("blur", keepFocusOutOfFrames, { capture: true });
 }
-window.addEventListener("focusin", keepFocusOutOfFrames, { capture: true });
-window.addEventListener("blur", keepFocusOutOfFrames, { capture: true });

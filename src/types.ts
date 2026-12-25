@@ -72,6 +72,9 @@ export type UserSettings = {
   paletteViewMode: PaletteViewMode;
   paletteOpacity: number;
   paletteBlur: number;
+  showThumbnails: boolean;
+  /** Sites (bare hostnames, covering their subdomains) never photographed. */
+  thumbnailBlocklist: string[];
   pinnedTabs: PinnedTab[];
   palettePosition: PalettePosition;
 };

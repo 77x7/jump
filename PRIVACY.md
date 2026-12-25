@@ -11,7 +11,7 @@ Jump has no server, accounts, analytics or advertising. It does not send your ta
 ## What Jump uses, and why
 
 - **Open tabs:** titles, addresses, and whether a tab is active, playing sound or muted, to list, search and switch tabs.
-- **Tab thumbnails:** a small picture of a tab's visible area, taken shortly after you view the tab, for the visual switcher. It shows whatever was on screen.
+- **Tab thumbnails:** a small picture of a tab's visible area, taken shortly after you view the tab, for the visual switcher. It shows whatever was on screen. In Jump's settings you can turn thumbnails off, or exclude sites.
 - **Browsing history:** titles and addresses of visited pages. Recently visited pages are read when a page loads Jump, and matching ones as you search.
 - **Bookmarks:** titles, addresses, folders and dates, read when you open the bookmark manager.
 - **Site icons:** read from Chrome's own icon store on your device. Jump does not contact websites or an icon service to get them.
@@ -21,7 +21,7 @@ Jump has no server, accounts, analytics or advertising. It does not send your ta
 
 | Data | Where | Until |
 |---|---|---|
-| Tab thumbnails, with the tab's address | Browser session memory, not written to disk by Jump | The tab closes or changes address, the extension reloads, or the browser closes |
+| Tab thumbnails, with the tab's address | Browser session memory, not written to disk by Jump | The tab closes or changes address, you turn thumbnails off or exclude the site, the extension reloads, or the browser closes |
 | Your last 12 searches made in Jump | On this device | Newer searches replace them, or you remove Jump |
 | Settings, themes and the palette's position | Chrome sync storage | You change them or remove Jump |
 | Tabs pinned in Jump: title and address | Chrome sync storage | You unpin them or remove Jump |

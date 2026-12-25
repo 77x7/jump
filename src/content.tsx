@@ -107,7 +107,7 @@ function revealPalette(palette: Palette) {
   palette.host.removeAttribute("aria-hidden");
 }
 
-const FOCUS_TARGET = ".search-input, .switcher-hud";
+const FOCUS_TARGET = ".search-input, .switcher-track";
 
 function takesFocus(palette: Palette) {
   if (!palette.shadow.activeElement) {
@@ -230,8 +230,12 @@ function scheduleStandby() {
 // listener or a second set of standby palettes.
 if (!guardState.paletteLoaded) {
   guardState.paletteLoaded = true;
-  chrome.runtime.onMessage.addListener((message: BrowserMessage) => {
+  // A new copy starts with no state, so palettes already here were left behind by
+  // the copy from before an update; nothing can open or close those any more.
+  document.querySelectorAll(".jump-standby, #jump-command-palette").forEach((host) => host.remove());
+  chrome.runtime.onMessage.addListener((message: BrowserMessage, _sender, sendResponse) => {
     if (message.type === "open-palette") openPalette(message);
+    if (message.type === "request-close-selected-tab") sendResponse({ showing: active !== undefined });
   });
   scheduleStandby();
 }

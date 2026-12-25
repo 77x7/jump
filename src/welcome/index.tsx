@@ -32,7 +32,7 @@ function Welcome() {
   return (
     <main>
       <h1>Jump is ready</h1>
-      <p>Tabs opened before now need a refresh first.</p>
+      <p>Refresh tabs that were already open, so their sites cannot see what you type in Jump.</p>
       <dl>
         {COMMANDS.map(({ name, label }) => (
           <div key={name}>

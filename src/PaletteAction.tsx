@@ -17,12 +17,16 @@ function PageFavicon({ url, className }: { url: string; className: string }) {
 
 export function PaletteAction({
   result,
+  id,
+  setSize,
   index,
   isSelected,
   onClick,
   onMouseEnter,
 }: {
   result: Exclude<SearchResult, { kind: "tab" }>;
+  id?: string;
+  setSize?: number;
   index: number;
   isSelected: boolean;
   onClick?: () => void;
@@ -47,6 +51,9 @@ export function PaletteAction({
 
   return (
     <div
+      id={id}
+      aria-setsize={setSize}
+      aria-posinset={index + 1}
       data-index={index}
       className={`list-row palette-action-row ${isSelected ? "selected" : ""}`}
       role="option"
