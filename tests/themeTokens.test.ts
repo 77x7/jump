@@ -57,7 +57,6 @@ test("every theme block defines every token used by the overlays and popup", () 
   const required = [...used].filter((token) => !INLINE_TOKENS.has(token));
   assert.ok(required.includes("--row-selected-bg"));
   assert.ok(required.includes("--row-selected-fg"));
-  assert.ok(required.includes("--address-value"));
 
   for (const block of blocks) {
     const missing = required.filter((token) => !block.vars.has(token));

@@ -3,7 +3,7 @@
 A keyboard-first Chromium extension with two fast ways to switch tabs:
 
 - **Thumbnail switcher**: press `Alt+Q` to browse open tabs visually.
-- **Search palette**: press `⌘ Shift P` on macOS or `Ctrl Shift P` on Windows/Linux to search open tabs or run a web search.
+- **Search palette**: press `⌘ Shift P` on macOS or `Alt+P` on Windows/Linux to search open tabs or run a web search.
 
 This is a fork of [DeepanshuMishraa/jump](https://github.com/DeepanshuMishraa/jump) with more customization, support for protected pages, better keyboard handling and faster opening. The [Chrome Web Store version](https://chromewebstore.google.com/detail/aphoamhbckckomhmpfgedaeppkcloaio) is the original extension, without these changes; to use the fork, [build it from source](#install).
 
@@ -24,6 +24,16 @@ Two sliders set how see-through the palette and switcher are, and how much the p
 - **Saved themes**: save your colors as a named theme, and export or import themes as files.
 
 <img src="docs/screenshots/settings.png" alt="The settings popup: appearance, theme, panel background sliders and color pickers" width="365">
+
+### Forgiving search
+
+Search finds tabs despite a typo (`githb`), by initials (`qp` for "Quarterly plan") and without accents, and includes your bookmarks.
+
+### Private by default
+
+- Site icons come from Chrome's own store, so no site or icon service learns which tabs you have open.
+- Turn tab thumbnails off, or exclude sites, in the settings.
+- Private windows, if you allow Jump there, stay apart from normal ones and save nothing.
 
 ### Works on protected pages
 
@@ -69,10 +79,12 @@ Change any shortcut at `chrome://extensions/shortcuts`.
 
 | Command | Default |
 |---|---|
-| Search palette | `Ctrl+Shift+P` (`⌘+Shift+P` on macOS) |
+| Search palette | `Alt+P` (`⌘+Shift+P` on macOS) |
 | Thumbnail switcher | `Alt+Q` |
 | Pin or unpin the selected tab | `Alt+K` (`⌘+K` on macOS) |
 | Bookmark manager | `Alt+B` |
 | Close tab | not set |
+
+`Alt+P` replaces `Ctrl+Shift+P`, which Chrome on Windows and Linux keeps for printing. A shortcut you set yourself is not changed.
 
 `Alt+Q` is the switcher default because Chrome may reject `Ctrl+Tab` as an extension shortcut. You can try assigning `Ctrl+Tab` yourself.

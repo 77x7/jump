@@ -1,18 +1,17 @@
-import { useState } from "react";
+import { useFavicon } from "../favicons";
 import { GlobeIcon, MuteIcon, SpeakerIcon } from "../icons";
 import type { PaletteTab } from "../types";
 
 export function TabFavicon({ tab, size = 16 }: { tab: PaletteTab; size?: number }) {
-  const [failedUrl, setFailedUrl] = useState<string | undefined>();
-  const failed = tab.faviconUrl !== undefined && failedUrl === tab.faviconUrl;
-  if (!tab.faviconUrl || failed) {
+  const icon = useFavicon(tab.url, tab.iconVersion);
+  if (!icon) {
     return (
       <span className="item-icon fallback-favicon" style={{ width: size, height: size }} aria-hidden="true">
         <GlobeIcon size={Math.round(size * 0.75)} />
       </span>
     );
   }
-  return <img className="item-icon tab-favicon" style={{ width: size, height: size }} src={tab.faviconUrl} alt="" onError={() => setFailedUrl(tab.faviconUrl)} loading="eager" />;
+  return <img className="item-icon tab-favicon" style={{ width: size, height: size }} src={icon} alt="" />;
 }
 
 export function TabSoundIndicator({

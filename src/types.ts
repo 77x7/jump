@@ -56,7 +56,6 @@ export type PinnedTab = {
   url: string;
   title: string;
   hostname: string;
-  faviconUrl?: string;
 };
 
 export type UserSettings = {
@@ -73,6 +72,9 @@ export type UserSettings = {
   paletteViewMode: PaletteViewMode;
   paletteOpacity: number;
   paletteBlur: number;
+  showThumbnails: boolean;
+  /** Sites (bare hostnames, covering their subdomains) never photographed. */
+  thumbnailBlocklist: string[];
   pinnedTabs: PinnedTab[];
   palettePosition: PalettePosition;
 };
@@ -83,7 +85,6 @@ export type BookmarkItem = {
   url: string;
   folderPath: string[];
   dateAdded?: number;
-  faviconUrl?: string;
 };
 
 export type PaletteTab = {
@@ -93,7 +94,8 @@ export type PaletteTab = {
   url: string;
   hostname: string;
   index: number;
-  faviconUrl?: string;
+  /** Changes when the tab's icon does; the icon itself comes from useFavicon. */
+  iconVersion?: string;
   active: boolean;
   windowFocused: boolean;
   pinned: boolean;
@@ -115,6 +117,12 @@ export type TabPreview = { dataUrl: string; capturedAt: number };
 export type BrowserMessage =
   | { type: "get-tabs" }
   | { type: "get-tab-previews"; tabIds: number[] }
+  | { type: "get-favicons"; pages: { url: string; version: string }[] }
+  | { type: "search-bookmarks"; query: string }
+  /** To an open palette: the tab list changed. */
+  | { type: "tabs-changed" }
+  /** From a page where nothing drawn in it can take the keyboard. */
+  | { type: "palette-blocked"; mode: "search" | "switcher" | "bookmarks" }
   | { type: "palette-opened" }
   | { type: "palette-closed" }
   | { type: "search-history"; query: string; maxResults?: number }

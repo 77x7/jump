@@ -31,7 +31,8 @@ export async function getSearchHistory(): Promise<SearchHistoryEntry[]> {
 
 export async function recordSearch(query: string) {
   const trimmed = query.trim();
-  if (!trimmed) return;
+  // A search made in a private window leaves no trace, like the page visits there.
+  if (!trimmed || (typeof chrome !== "undefined" && chrome.extension?.inIncognitoContext)) return;
   const nextEntry = { query: trimmed, usedAt: Date.now() };
   const history = await getSearchHistory();
   const next = [nextEntry, ...history.filter((entry) => entry.query !== trimmed)].slice(0, MAX_HISTORY_ITEMS);

@@ -53,6 +53,7 @@ export default defineConfig(({ mode }) => {
         app: resolve(projectRoot, "index.html"),
         popup: resolve(projectRoot, "popup.html"),
         palette: resolve(projectRoot, "palette.html"),
+        welcome: resolve(projectRoot, "welcome.html"),
       },
       output: contentBuild ? {
         format: "iife",

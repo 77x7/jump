@@ -1,4 +1,5 @@
-import type { PaletteTab, PinnedTab } from "./types";
+import { matchScore } from "./textMatch.ts";
+import type { BookmarkItem, PaletteTab, PinnedTab } from "./types";
 import type { BrowserHistoryItem } from "./browser";
 import type { SearchHistoryEntry } from "./searchHistory";
 
@@ -9,6 +10,7 @@ export type SearchResult =
   | { kind: "url"; url: string }
   | { kind: "bang"; bang: string; label: string; query: string; url: string }
   | { kind: "history"; query: string; usedAt: number }
+  | { kind: "bookmark"; bookmark: BookmarkItem }
   | { kind: "visited"; item: BrowserHistoryItem };
 
 const BANGS: Record<string, { label: string; buildUrl: (query: string) => string }> = {
@@ -52,33 +54,31 @@ export function parseBang(input: string) {
   return { bang: bang.toLowerCase(), label: provider.label, query: query.trim(), url: provider.buildUrl(query.trim()) };
 }
 
-export function scoreTab(tab: PaletteTab, query: string) {
-  if (!query) return tab.windowFocused ? 100 : tab.active ? 90 : tab.lastAccessed ? 50 : 10;
-  const normalized = query.toLowerCase();
-  const title = tab.title.toLowerCase();
-  const hostname = tab.hostname.toLowerCase();
-  const url = tab.url.toLowerCase();
-  if (title === normalized || hostname === normalized) return 1000;
-  if (title.startsWith(normalized) || hostname.startsWith(normalized)) return 800;
-  if (title.includes(normalized)) return 600;
-  if (hostname.includes(normalized)) return 500;
-  if (url.includes(normalized)) return 300;
-  const tokens = normalized.split(/\s+/).filter(Boolean);
-  const searchable = `${title} ${hostname} ${url}`;
-  if (tokens.length > 1 && tokens.every((token) => searchable.includes(token))) return 200;
-  return -1;
+type OpenResult = Extract<SearchResult, { kind: "tab" | "pinned" }>;
+
+/**
+ * Open tabs and closed pins matching the query, best match first. Pins come
+ * first without a query and break ties with one, so a pin never hides a
+ * better match. Equal matches keep the list's order (most recent first).
+ */
+function matchingTabs(tabs: PaletteTab[], closedPinnedTabs: PinnedTab[], query: string): OpenResult[] {
+  const all: OpenResult[] = [
+    ...closedPinnedTabs.map((tab) => ({ kind: "pinned" as const, tab })),
+    ...tabs.map((tab) => ({ kind: "tab" as const, tab })),
+  ];
+  const isPinned = (result: OpenResult) => result.kind === "pinned" || result.tab.pinned;
+  return all
+    .map((result) => ({ result, score: query ? matchScore(result.tab, query) : 0 }))
+    .filter(({ score }) => score >= 0)
+    .sort((a, b) => b.score - a.score || Number(isPinned(b.result)) - Number(isPinned(a.result)))
+    .map(({ result }) => result);
 }
 
 export function searchTabs(tabs: PaletteTab[], query: string) {
-  const trimmed = query.trim();
-  return tabs
-    .map((tab, index) => ({ tab, score: scoreTab(tab, trimmed), index }))
-    .filter((entry) => entry.score >= 0)
-    .sort((a, b) => (a.tab.pinned === b.tab.pinned ? b.score - a.score || a.index - b.index : a.tab.pinned ? -1 : 1))
-    .map(({ tab }) => tab);
+  return matchingTabs(tabs, [], query.trim()).flatMap((result) => result.kind === "tab" ? [result.tab] : []);
 }
 
-function searchActionFor(query: string): Exclude<SearchResult, { kind: "tab" | "pinned" | "history" }> {
+function searchActionFor(query: string): Exclude<SearchResult, { kind: "tab" | "pinned" | "history" | "bookmark" }> {
   const bang = parseBang(query);
   if (bang) return { kind: "bang", bang: bang.bang, label: bang.label, query: bang.query, url: bang.url };
   const url = browserUrlFor(query);
@@ -92,20 +92,22 @@ export function buildSearchResults(
   history: SearchHistoryEntry[] = [],
   browserHistory: BrowserHistoryItem[] = [],
   closedPinnedTabs: PinnedTab[] = [],
+  bookmarks: BookmarkItem[] = [],
 ): SearchResult[] {
   const trimmed = query.trim();
-  const normalized = trimmed.toLowerCase();
-  const pinnedResults = closedPinnedTabs
-    .filter((tab) => !normalized || `${tab.title} ${tab.hostname} ${tab.url}`.toLowerCase().includes(normalized))
-    .map((tab) => ({ kind: "pinned" as const, tab }));
-  const tabResults = searchTabs(tabs, trimmed).map((tab) => ({ kind: "tab" as const, tab }));
-  if (!trimmed) return [...pinnedResults, ...tabResults];
+  const openResults = matchingTabs(tabs, closedPinnedTabs, trimmed);
+  if (!trimmed) return openResults;
 
   const action = searchActionFor(trimmed);
   const openUrls = new Set([
     ...tabs.map((tab) => tab.url),
     ...closedPinnedTabs.map((tab) => tab.url),
   ]);
+  const bookmarkResults = bookmarks
+    .filter((bookmark) => !openUrls.has(bookmark.url))
+    .slice(0, 4)
+    .map((bookmark) => ({ kind: "bookmark" as const, bookmark }));
+  bookmarkResults.forEach(({ bookmark }) => openUrls.add(bookmark.url));
   const matchingHistory = history
     .filter((entry) => entry.query.toLowerCase().includes(trimmed.toLowerCase()))
     .map((entry) => ({ kind: "history" as const, query: entry.query, usedAt: entry.usedAt }));
@@ -113,5 +115,5 @@ export function buildSearchResults(
     .filter((item) => !openUrls.has(item.url))
     .slice(0, 5)
     .map((item) => ({ kind: "visited" as const, item }));
-  return [...pinnedResults, ...tabResults, action, ...[...visitedResults, ...matchingHistory].slice(0, 5)];
+  return [...openResults, action, ...bookmarkResults, ...[...visitedResults, ...matchingHistory].slice(0, 5)];
 }

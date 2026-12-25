@@ -80,7 +80,6 @@ button {
   --popup-bg: #09090b;
   --row-selected-bg: #85573b;
   --row-selected-fg: #ffffff;
-  --address-value: #e45458;
 }
 
 /* 2. Catppuccin Mocha */
@@ -110,7 +109,6 @@ button {
   --popup-bg: #181825;
   --row-selected-bg: #493a4e;
   --row-selected-fg: #ffffff;
-  --address-value: #f38ba8;
 }
 
 /* 3. Rosé Pine */
@@ -140,7 +138,6 @@ button {
   --popup-bg: #14121e;
   --row-selected-bg: #52403d;
   --row-selected-fg: #ffffff;
-  --address-value: #eb6f92;
 }
 
 /* 4. Tokyo Night */
@@ -170,7 +167,6 @@ button {
   --popup-bg: #13141c;
   --row-selected-bg: #32394e;
   --row-selected-fg: #ffffff;
-  --address-value: #f7768e;
 }
 
 /* 5. Nord */
@@ -200,7 +196,6 @@ button {
   --popup-bg: #1e222a;
   --row-selected-bg: #364143;
   --row-selected-fg: #ffffff;
-  --address-value: #bf616a;
 }
 
 /* 6. Gruvbox Dark */
@@ -230,7 +225,6 @@ button {
   --popup-bg: #181a1b;
   --row-selected-bg: #572f10;
   --row-selected-fg: #ffffff;
-  --address-value: #fb4934;
 }
 
 [data-theme="catppuccin-latte"] {
@@ -245,7 +239,6 @@ button {
   --kbd-bg: rgba(204, 208, 218, 0.75); --kbd-border: rgba(172, 176, 190, 0.8); --kbd-text: #4c4f69; --divider: rgba(172, 176, 190, 0.55); --popup-bg: #eff1f5;
   --row-selected-bg: #dec3ef;
   --row-selected-fg: #000000;
-  --address-value: #d20f39;
 }
 
 [data-theme="catppuccin-frappe"] {
@@ -259,7 +252,6 @@ button {
   --text-primary: #c6d0f5; --text-secondary: #b5bfe2; --text-muted: #a5adce; --kbd-bg: rgba(65, 69, 89, 0.85); --kbd-border: rgba(81, 87, 109, 0.8); --kbd-text: #c6d0f5; --divider: rgba(81, 87, 109, 0.55); --popup-bg: #232634;
   --row-selected-bg: #483849;
   --row-selected-fg: #ffffff;
-  --address-value: #e78284;
 }
 
 [data-theme="catppuccin-macchiato"] {
@@ -273,7 +265,6 @@ button {
   --text-primary: #cad3f5; --text-secondary: #b8c0e0; --text-muted: #a5adcb; --kbd-bg: rgba(54, 58, 79, 0.85); --kbd-border: rgba(73, 77, 100, 0.8); --kbd-text: #cad3f5; --divider: rgba(73, 77, 100, 0.55); --popup-bg: #181926;
   --row-selected-bg: #47384e;
   --row-selected-fg: #ffffff;
-  --address-value: #ed8796;
 }
 
 [data-theme="rose-pine-dawn"] {
@@ -287,7 +278,6 @@ button {
   --text-primary: #575279; --text-secondary: #797593; --text-muted: #9893a5; --kbd-bg: rgba(242, 233, 225, 0.9); --kbd-border: rgba(206, 202, 205, 0.85); --kbd-text: #575279; --divider: rgba(206, 202, 205, 0.7); --popup-bg: #faf4ed;
   --row-selected-bg: #f4d7cf;
   --row-selected-fg: #000000;
-  --address-value: #b4637a;
 }
 
 [data-theme="rose-pine-moon"] {
@@ -301,7 +291,6 @@ button {
   --text-primary: #e0def4; --text-secondary: #908caa; --text-muted: #6e6a86; --kbd-bg: rgba(57, 53, 82, 0.85); --kbd-border: rgba(68, 65, 90, 0.8); --kbd-text: #e0def4; --divider: rgba(68, 65, 90, 0.55); --popup-bg: #232136;
   --row-selected-bg: #513733;
   --row-selected-fg: #ffffff;
-  --address-value: #eb6f92;
 }
 
 [data-theme="vesper"] {
@@ -315,7 +304,6 @@ button {
   --text-primary: #ffffff; --text-secondary: #a0a0a0; --text-muted: #7e7e7e; --kbd-bg: rgba(52, 52, 52, 0.85); --kbd-border: rgba(80, 80, 80, 0.85); --kbd-text: #ffffff; --divider: rgba(80, 80, 80, 0.6); --popup-bg: #101010;
   --row-selected-bg: #574333;
   --row-selected-fg: #ffffff;
-  --address-value: #ff8080;
 }
 
 [data-theme="gruvbox-light"] {
@@ -329,7 +317,6 @@ button {
   --text-primary: #3c3836; --text-secondary: #504945; --text-muted: #7c6f64; --kbd-bg: rgba(235, 219, 178, 0.85); --kbd-border: rgba(168, 153, 132, 0.8); --kbd-text: #3c3836; --divider: rgba(168, 153, 132, 0.6); --popup-bg: #fbf1c7;
   --row-selected-bg: #e9c3ad;
   --row-selected-fg: #000000;
-  --address-value: #9d0006;
 }
 
 [data-scheme="light"][data-theme="default"] {
@@ -358,7 +345,6 @@ button {
     --popup-bg: #ffffff;
     --row-selected-bg: #85573b;
     --row-selected-fg: #ffffff;
-    --address-value: #d64545;
 }
 
 .newtab-canvas {
@@ -554,8 +540,10 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 58px;
-  padding: 8px 10px;
+  /* BOOKMARK_ROW_PITCH in BookmarkManager.tsx is this height plus the gap. */
+  height: 60px;
+  min-height: 60px;
+  padding: 0 10px;
   border-radius: 12px;
   color: var(--text-primary);
   border: 1px solid transparent;
@@ -768,7 +756,7 @@ button {
 
 .bookmark-info-value.is-address {
   max-width: 68%;
-  color: var(--address-value);
+  color: var(--text-primary);
 }
 
 .bookmark-detail-empty {
@@ -856,7 +844,8 @@ button {
 }
 
 /* The switcher container is focused so keystrokes stay inside the palette. */
-.switcher-hud:focus {
+.switcher-hud:focus,
+.switcher-track:focus {
   outline: none;
 }
 
@@ -865,7 +854,8 @@ button {
   flex-direction: row;
   align-items: flex-end;
   width: max-content;
-  max-width: calc(94vw - 48px);
+  /* Never wider than the panel around it, which has the maximum width. */
+  max-width: 100%;
   gap: 16px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -949,7 +939,8 @@ button {
   height: 100%;
   display: block;
   object-fit: cover;
-  object-position: top center;
+  /* Page titles are at the left; crop the right side. */
+  object-position: top left;
 }
 
 .switcher-placeholder {
@@ -1246,7 +1237,12 @@ button {
   height: 0;
 }
 
-/* Row Item with Tactile Feel */
+/* Stands in for the rows outside the rendered window. */
+.list-spacer {
+  flex-shrink: 0;
+}
+
+/* Row Item with Tactile Feel (LIST_ROW_PITCH in App.tsx is its height plus the gap) */
 .list-row {
   display: flex;
   align-items: center;
@@ -1466,7 +1462,8 @@ button {
   height: 100%;
   display: block;
   object-fit: cover;
-  object-position: top center;
+  /* Page titles are at the left; crop the right side. */
+  object-position: top left;
 }
 
 .gallery-placeholder {
@@ -1966,4 +1963,18 @@ kbd {
 
 :host(.palette-popup) .switcher-track {
   max-width: 730px;
+}
+
+.actions-key svg {
+  transition: transform 160ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.actions-key.active svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actions-key svg {
+    transition: none;
+  }
 }

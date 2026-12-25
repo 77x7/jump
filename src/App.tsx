@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { activateTab, closeTab, getBrowserHistory, getTabPreviews, getTabs, notifyPaletteClosed, notifyPaletteOpened, openUrl, searchWeb, setTabMuted, setTabPinned, type BrowserHistoryItem } from "./browser";
-import { ArrowRightIcon, CornerDownLeftIcon, PinIcon, XIcon } from "./icons";
+import { activateTab, closeTab, getBrowserHistory, getTabPreviews, getTabs, notifyPaletteClosed, notifyPaletteOpened, openUrl, searchBookmarks, searchWeb, setTabMuted, setTabPinned, type BrowserHistoryItem } from "./browser";
+import { ChevronDownIcon, CornerDownLeftIcon, PinIcon, XIcon } from "./icons";
 import { PaletteAction } from "./PaletteAction";
 import { canStartPaletteDrag, dragPreviewCellForPoint, isAltModifierActive, nextFreeDragPosition, snapPalettePosition } from "./paletteDrag";
 import { buildSearchResults, type SearchResult } from "./paletteSearch";
+import { useListWindow, windowParts } from "./listWindow";
+import { thumbnailAllowed } from "./thumbnails";
 import { stalePreviewTabIds } from "./previewCache";
 import { getSearchHistory, recordSearch, type SearchHistoryEntry } from "./searchHistory";
 import { DEFAULT_SETTINGS, getStoredSettings, pinnedTabIdentity, saveStoredSettings, subscribeToSettings } from "./settings";
@@ -14,7 +16,12 @@ import { useMountEffect } from "./hooks/useMountEffect";
 import { TabFavicon, TabSoundIndicator } from "./components/TabVisuals";
 import { GalleryCard, SwitcherCard, middleClickProps } from "./components/TabCards";
 import { BookmarkManager } from "./components/BookmarkManager";
-import type { BrowserMessage, PalettePosition, PaletteTab, UserSettings } from "./types";
+import type { BookmarkItem, BrowserMessage, PalettePosition, PaletteTab, UserSettings } from "./types";
+
+/** `.list-row` height plus the list's gap in styles.css. */
+const LIST_ROW_PITCH = 46;
+/** Gallery cards rendered at first, and added on each scroll near the end. */
+const GALLERY_STEP = 24;
 
 export function App({
   onClose,
@@ -51,6 +58,7 @@ export function App({
   const [history, setHistory] = useState<SearchHistoryEntry[]>([]);
   const [recentBrowserHistory, setRecentBrowserHistory] = useState<BrowserHistoryItem[]>([]);
   const [browserHistory, setBrowserHistory] = useState<BrowserHistoryItem[]>([]);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"search" | "switcher" | "bookmarks">(initialMode);
   const [settings, setSettings] = useState<UserSettings>(initialSettings ?? DEFAULT_SETTINGS);
@@ -120,8 +128,8 @@ export function App({
   // while it closes, such as the release of the Escape or Enter just pressed,
   // or of Alt, must not decide again.
   const switcherDoneRef = useRef(false);
+  const ignoreReleaseRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const switcherRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<SearchResult[]>([]);
@@ -135,6 +143,7 @@ export function App({
   tabsRef.current = tabs;
   modeRef.current = mode;
   const tabsRequestIdRef = useRef(0);
+  const keepSelectedTabRef = useRef<number | undefined>(undefined);
   const tabsVersionRef = useRef(initialTabsVersion);
   // A ref, not state: revealing must not re-render the palette.
   const standbyRef = useRef(startInStandby);
@@ -256,6 +265,7 @@ export function App({
     historyRequestIdRef.current = requestId;
     setQuery(value);
     setSelectedIndex(0);
+    setGalleryLimit(GALLERY_STEP);
     setIsExpanded(Boolean(value.trim()));
     if (historySearchTimerRef.current !== undefined) window.clearTimeout(historySearchTimerRef.current);
     const trimmed = value.trim().toLowerCase();
@@ -263,8 +273,15 @@ export function App({
       ? recentBrowserHistory.filter((item) => `${item.title} ${item.url}`.toLowerCase().includes(trimmed))
       : [];
     setBrowserHistory(localMatches);
+    // Keep the bookmarks that still match until the new ones arrive.
+    setBookmarks((current) => trimmed
+      ? current.filter((bookmark) => `${bookmark.title} ${bookmark.url}`.toLowerCase().includes(trimmed))
+      : []);
     if (!trimmed) return;
     historySearchTimerRef.current = window.setTimeout(() => {
+      void searchBookmarks(trimmed).then((items) => {
+        if (historyRequestIdRef.current === requestId) setBookmarks(items);
+      }).catch(() => undefined);
       void getBrowserHistory(trimmed, 8).then((items) => {
         if (historyRequestIdRef.current !== requestId) return;
         const seen = new Set(localMatches.map((item) => item.id));
@@ -299,6 +316,15 @@ export function App({
       // Usually identical to the list sent with the open: skip a re-render.
       if (version && version === tabsVersionRef.current) return;
       tabsVersionRef.current = version;
+      // An open palette follows live changes: keep the same tab selected when
+      // others come or go.
+      if (!standbyRef.current && !initialSwitcherSelectionPending.current) {
+        const index = selectedIndexRef.current;
+        const result = resultsRef.current[index];
+        keepSelectedTabRef.current = modeRef.current === "switcher"
+          ? tabsRef.current[index]?.id
+          : result?.kind === "tab" ? result.tab.id : undefined;
+      }
       const staleTabIds = stalePreviewTabIds(tabsRef.current, tabList);
       invalidateTabPreviews(staleTabIds);
       tabsRef.current = tabList;
@@ -326,7 +352,7 @@ export function App({
   // container keeps keystrokes out of the page (and off the page's own
   // "type anywhere" focus handlers) while keyboard navigation runs.
   const focusForMode = useCallback(() => {
-    if (modeRef.current === "switcher") switcherRef.current?.focus({ preventScroll: true });
+    if (modeRef.current === "switcher") trackRef.current?.focus({ preventScroll: true });
     else if (modeRef.current === "search") inputRef.current?.focus({ preventScroll: true });
   }, []);
 
@@ -443,6 +469,8 @@ export function App({
       if (message.type === "open-palette") {
         // In a page the content script routes opens (see openHandlerRef).
         if (!openHandlerRef) handleOpenMessage(message);
+      } else if (message.type === "tabs-changed") {
+        void refreshTabsRef.current();
       } else if (message.type === "cycle-tab-switcher") {
         setSelectedIndex((curr) => {
           const currentTabs = tabsRef.current;
@@ -493,13 +521,16 @@ export function App({
     async (targetTab?: PaletteTab) => {
       if (!targetTab || switcherDoneRef.current) return;
       switcherDoneRef.current = true;
-      try {
-        await activateTab(targetTab);
-      } catch (error) {
-        switcherDoneRef.current = false;
-        throw error;
+      if (await activateTab(targetTab).catch(() => false)) {
+        handleClose();
+        return;
       }
-      handleClose();
+      // The tab is gone (closed meanwhile): stay open and usable, with a fresh list.
+      // The key that chose it is still down; its release must not choose again.
+      ignoreReleaseRef.current = true;
+      switcherDoneRef.current = false;
+      tabsVersionRef.current = undefined;
+      void refreshTabsRef.current();
     },
     [handleClose]
   );
@@ -537,15 +568,17 @@ export function App({
     }
 
     const openerTabId = tabs.find((tab) => tab.active && tab.windowFocused)?.id;
-    if (result.kind === "visited" || result.kind === "pinned") {
-      void openUrl(result.kind === "visited" ? result.item.url : result.tab.url, openerTabId);
+    if (result.kind === "visited" || result.kind === "pinned" || result.kind === "bookmark") {
+      const url = result.kind === "visited" ? result.item.url
+        : result.kind === "bookmark" ? result.bookmark.url : result.tab.url;
+      void openUrl(url, openerTabId);
       handleClose();
       return;
     }
 
     const input = result.kind === "history" ? result.query : query;
     const action = result.kind === "history" ? buildSearchResults([], result.query)[0] : result;
-    if (!action || action.kind === "tab" || action.kind === "pinned" || action.kind === "history" || action.kind === "visited") return;
+    if (!action || action.kind === "tab" || action.kind === "pinned" || action.kind === "history" || action.kind === "visited" || action.kind === "bookmark") return;
 
     void recordSearch(input).then(() => getSearchHistory().then(setHistory));
     if (action.kind === "url" || action.kind === "bang") void openUrl(action.url, openerTabId);
@@ -561,7 +594,7 @@ export function App({
         paletteDragModifierRef.current = false;
         setIsPaletteDragReady(false);
       }
-      if (modeRef.current !== "switcher" || switcherDoneRef.current || isClosingRef.current) return;
+      if (modeRef.current !== "switcher" || switcherDoneRef.current || isClosingRef.current || ignoreReleaseRef.current) return;
       if (event.key === "Alt" || !event.altKey) {
         const currentTabs = tabsRef.current;
         const currentIndex = selectedIndexRef.current;
@@ -575,6 +608,7 @@ export function App({
 
     const handleWindowKeyDown = (event: Event) => {
       if (!(event instanceof KeyboardEvent)) return;
+      ignoreReleaseRef.current = false;
       if (isAltModifierActive(event)) {
         paletteDragModifierRef.current = true;
         setIsPaletteDragReady(!settingsRef.current.disableMouseCommandPalette);
@@ -638,11 +672,20 @@ export function App({
     return settings.pinnedTabs.filter((tab) => !openIdentities.has(tab.identity));
   }, [settings.pinnedTabs, tabs]);
   const results = useMemo(
-    () => buildSearchResults(tabs, query, history, browserHistory, closedPinnedTabs),
-    [query, tabs, history, browserHistory, closedPinnedTabs],
+    () => buildSearchResults(tabs, query, history, browserHistory, closedPinnedTabs, bookmarks),
+    [query, tabs, history, browserHistory, closedPinnedTabs, bookmarks],
   );
   // Keep the latest result set available to the external message listener without syncing state.
   resultsRef.current = results;
+  useLayoutEffect(() => {
+    const keptTabId = keepSelectedTabRef.current;
+    keepSelectedTabRef.current = undefined;
+    if (keptTabId === undefined) return;
+    const index = isSwitcher
+      ? tabs.findIndex((tab) => tab.id === keptTabId)
+      : results.findIndex((result) => result.kind === "tab" && result.tab.id === keptTabId);
+    if (index >= 0) setSelectedIndex(index);
+  }, [isSwitcher, results, tabs]);
   useLayoutEffect(() => {
     const itemCount = isSwitcher ? tabs.length : results.length;
     setSelectedIndex((index) => Math.min(index, Math.max(0, itemCount - 1)));
@@ -651,6 +694,14 @@ export function App({
     ? Math.min(selectedIndex, Math.max(0, tabs.length - 1))
     : Math.min(selectedIndex, Math.max(0, results.length - 1));
   selectedIndexRef.current = activeIndex;
+
+  // Only the rows near the selection and in view are rendered. The gallery's
+  // cards vary in height, so it grows downwards instead.
+  const listWindow = useListWindow(results.length, activeIndex, LIST_ROW_PITCH, 380);
+  const [galleryLimit, setGalleryLimit] = useState(GALLERY_STEP);
+  const galleryCount = Math.min(results.length, Math.max(galleryLimit, activeIndex + GALLERY_STEP / 2));
+  const optionId = (index: number) => `jump-option-${index}`;
+  const previewFor = (tab: PaletteTab) => thumbnailAllowed(settings, tab.url) ? previewUrls[String(tab.id)] : undefined;
 
   // A switcher palette is preloaded in every page, so mounting a card for every
   // tab costs every page hundreds of nodes and megabytes of heap. Render only
@@ -754,6 +805,8 @@ export function App({
     const result = results[activeIndex];
     const value = result?.kind === "pinned" || (result?.kind === "tab" && result.tab.pinned)
       ? result.tab.url
+      : result?.kind === "bookmark"
+        ? result.bookmark.url
       : result?.kind === "visited"
         ? result.item.url
         : result?.kind === "history"
@@ -785,7 +838,13 @@ export function App({
       return;
     }
 
-    if ((isExpanded || Boolean(query.trim())) && event.key === "ArrowRight" && autocompleteFocusedSuggestion()) {
+    // Right completes only from the end of the text; elsewhere it moves the caret.
+    const input = event.currentTarget;
+    const caretAtEnd = input.selectionStart === query.length && input.selectionEnd === query.length;
+    const plainRight = event.key === "ArrowRight" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && query && !caretAtEnd) return;
+
+    if ((isExpanded || Boolean(query.trim())) && plainRight && autocompleteFocusedSuggestion()) {
       event.preventDefault();
     } else if (isGallery && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       event.preventDefault();
@@ -1043,13 +1102,15 @@ export function App({
           className={`switcher-hud ${isClosing ? "is-closing" : ""}`}
           role="dialog"
           aria-label="Tab Switcher"
-          tabIndex={-1}
-          ref={switcherRef}
         >
           <div
             className={`switcher-track ${tabs.length <= 3 ? "is-centered" : ""}`}
             ref={trackRef}
             role="listbox"
+            tabIndex={-1}
+            aria-label="Open tabs"
+            aria-orientation="horizontal"
+            aria-activedescendant={tabs.length > 0 ? optionId(activeIndex) : undefined}
           >
             {tabs.length === 0 ? (
               <div className="empty-state">
@@ -1071,8 +1132,9 @@ export function App({
                           tab={tab}
                           index={index}
                           isSelected={index === activeIndex}
+                          id={optionId(index)}
                           setSize={tabs.length}
-                          previewUrl={previewUrls[String(tab.id)]}
+                          previewUrl={previewFor(tab)}
                           onClick={settings.disableMouseTabSwitcher ? undefined : () => void switchTab(tab)}
                           onMouseEnter={settings.disableMouseTabSwitcher ? undefined : () => hoverSelect(index)}
                           onToggleMute={settings.disableMouseTabSwitcher ? undefined : () => void muteTab(tab)}
@@ -1120,6 +1182,7 @@ export function App({
         style={{ left: `${visiblePalettePosition.x * 100}%`, top: `${visiblePalettePosition.y * 100}%` }}
         role="dialog"
         aria-modal="true"
+        aria-label="Search tabs"
         onPointerDown={handlePalettePointerDown}
         onPointerMove={handlePalettePointerMove}
         onPointerUp={finishPaletteDrag}
@@ -1154,6 +1217,11 @@ export function App({
             onKeyDown={handleSearchKeyDown}
             placeholder="Search tabs or the web"
             aria-label="Search open tabs or the web"
+            role="combobox"
+            aria-expanded={showDropdown}
+            aria-controls="jump-results"
+            aria-autocomplete="list"
+            aria-activedescendant={showDropdown && results.length > 0 ? optionId(activeIndex) : undefined}
             autoComplete="off"
             spellCheck="false"
           />
@@ -1174,7 +1242,7 @@ export function App({
                 <XIcon size={13} />
               </button>
             ) : null}
-            <span className="palette-actions-label">Actions</span>
+            <span className="palette-actions-label">{showDropdown ? "Hide" : "Show tabs"}</span>
             <button
               type="button"
               className={`actions-key ${showDropdown ? "active" : ""}`}
@@ -1185,7 +1253,7 @@ export function App({
               aria-label={showDropdown ? "Hide results" : "Show results"}
               title={showDropdown ? "Hide results" : "Show results"}
             >
-              <ArrowRightIcon size={13} />
+              <ChevronDownIcon size={13} />
             </button>
           </div>
         </div>
@@ -1198,19 +1266,31 @@ export function App({
               className={`item-list ${isGallery ? "gallery-grid" : ""}`}
               ref={listRef}
               role="listbox"
+              id="jump-results"
+              aria-label="Results"
+              onScroll={(event) => {
+                if (!isGallery) {
+                  listWindow.onScroll(event);
+                  return;
+                }
+                const list = event.currentTarget;
+                if (list.scrollTop + list.clientHeight * 2 > list.scrollHeight) setGalleryLimit(galleryCount + GALLERY_STEP);
+              }}
             >
               {results.length === 0 ? (
                 <div className="empty-state">
                   <span>No matching tabs</span>
                 </div>
               ) : isGallery ? (
-                results.map((result, index) => result.kind === "tab" ? (
+                results.slice(0, galleryCount).map((result, index) => result.kind === "tab" ? (
                   <GalleryCard
                     key={`gal-${result.tab.windowId}-${result.tab.id}`}
                     tab={result.tab}
+                    id={optionId(index)}
+                    setSize={results.length}
                     index={index}
                     isSelected={index === activeIndex}
-                    previewUrl={previewUrls[String(result.tab.id)]}
+                    previewUrl={previewFor(result.tab)}
                     onClick={settings.disableMouseCommandPalette ? undefined : () => executeResult(result)}
                     onMouseEnter={settings.disableMouseCommandPalette ? undefined : () => hoverSelect(index)}
                     onToggleMute={settings.disableMouseCommandPalette ? undefined : () => void muteTab(result.tab)}
@@ -1220,6 +1300,8 @@ export function App({
                   <PaletteAction
                     key={`${result.kind}-${index}`}
                     result={result}
+                    id={optionId(index)}
+                    setSize={results.length}
                     index={index}
                     isSelected={index === activeIndex}
                     onMouseEnter={settings.disableMouseCommandPalette ? undefined : () => hoverSelect(index)}
@@ -1227,13 +1309,20 @@ export function App({
                   />
                 ))
               ) : (
-                results.map((result, index) => {
+                windowParts(listWindow.ranges, results.length).map((part) => {
+                  if ("skip" in part) {
+                    return <div key={`spacer-${part.at}`} className="list-spacer" aria-hidden="true" style={{ height: part.skip * LIST_ROW_PITCH - 2 }} />;
+                  }
+                  const { index } = part;
+                  const result = results[index];
                   const isSelected = index === activeIndex;
                   if (result.kind !== "tab") {
                     return (
                       <PaletteAction
                         key={`${result.kind}-${index}`}
                         result={result}
+                        id={optionId(index)}
+                        setSize={results.length}
                         index={index}
                         isSelected={isSelected}
                         onMouseEnter={settings.disableMouseCommandPalette ? undefined : () => hoverSelect(index)}
@@ -1249,7 +1338,10 @@ export function App({
                       style={{ "--item-index": index } as React.CSSProperties}
                       className={`list-row ${isSelected ? "selected" : ""}`}
                       role="option"
+                      id={optionId(index)}
                       aria-selected={isSelected}
+                      aria-setsize={results.length}
+                      aria-posinset={index + 1}
                       onMouseEnter={settings.disableMouseCommandPalette ? undefined : () => hoverSelect(index)}
                       onClick={settings.disableMouseCommandPalette ? undefined : () => executeResult(result)}
                       {...middleClickProps(settings.disableMouseCommandPalette ? undefined : () => closeTabFromPalette(tab))}

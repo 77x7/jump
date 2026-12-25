@@ -5,6 +5,8 @@ import { TabFavicon, TabSoundIndicator } from "./TabVisuals";
 type CardProps = {
   tab: PaletteTab;
   index: number;
+  /** Element id, for aria-activedescendant. */
+  id?: string;
   isSelected: boolean;
   previewUrl?: string;
   /** Total number of options, for assistive tech (the list is windowed). */
@@ -38,10 +40,11 @@ export function middleClickProps(onMiddleClick?: () => void) {
   };
 }
 
-export function SwitcherCard({ tab, isSelected, previewUrl, index, setSize, onClick, onMouseEnter, onToggleMute, onCloseTab }: CardProps) {
+export function SwitcherCard({ id, tab, isSelected, previewUrl, index, setSize, onClick, onMouseEnter, onToggleMute, onCloseTab }: CardProps) {
   const effectivePreview = previewUrl;
   return (
     <div
+      id={id}
       data-switcher-index={index}
       className={`switcher-card ${isSelected ? "is-selected" : ""}`}
       onClick={onClick}
@@ -72,10 +75,10 @@ export function SwitcherCard({ tab, isSelected, previewUrl, index, setSize, onCl
   );
 }
 
-export function GalleryCard({ tab, index, isSelected, previewUrl, onClick, onMouseEnter, onToggleMute, onCloseTab }: CardProps) {
+export function GalleryCard({ id, tab, setSize, index, isSelected, previewUrl, onClick, onMouseEnter, onToggleMute, onCloseTab }: CardProps) {
   const effectivePreview = previewUrl;
   return (
-    <div data-index={index} className={`gallery-card ${isSelected ? "selected" : ""}`} onClick={onClick} onMouseEnter={onMouseEnter} {...middleClickProps(onCloseTab)} role="option" aria-selected={isSelected}>
+    <div id={id} data-index={index} aria-setsize={setSize} aria-posinset={index + 1} className={`gallery-card ${isSelected ? "selected" : ""}`} onClick={onClick} onMouseEnter={onMouseEnter} {...middleClickProps(onCloseTab)} role="option" aria-selected={isSelected}>
       <div className="gallery-thumbnail">
         {effectivePreview ? <img src={effectivePreview} alt="" className="gallery-thumbnail-image" loading="eager" decoding="async" /> : (
           <div className="gallery-placeholder">

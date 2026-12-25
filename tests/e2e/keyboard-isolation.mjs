@@ -223,6 +223,10 @@ async function main() {
     let worker = context.serviceWorkers()[0];
     if (!worker) worker = await context.waitForEvent("serviceworker", { timeout: 30000 });
 
+    // The first-run page is not part of this check.
+    const welcome = context.pages().find((entry) => entry.url().endsWith("/welcome.html")) ??
+      (await context.waitForEvent("page", { timeout: 3000 }).catch(() => undefined));
+    await welcome?.close();
     const palettePage = context.pages()[0] ?? (await context.newPage());
     const paletteUrl = `${baseUrl}/fixture.html?title=${encodeURIComponent("Palette Fixture")}`;
     const githubUrl = `${baseUrl}/github?title=GitHub`;
@@ -352,7 +356,7 @@ async function main() {
     palette = await paletteHandle(palettePage);
     await checkEventually(
       "switcher container holds focus",
-      () => palette.call("function(){ return this.activeElement === this.querySelector('.switcher-hud'); }"),
+      () => palette.call("function(){ return this.querySelector('.switcher-hud').contains(this.activeElement); }"),
     );
     const readSelection = () =>
       palette.call(

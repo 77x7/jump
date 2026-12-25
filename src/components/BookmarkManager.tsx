@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { getBookmarks, openBookmark } from "../browser";
 import { BookmarkIcon, ChevronDownIcon, ChevronLeftIcon, CornerDownLeftIcon, GlobeIcon } from "../icons";
+import { useFavicon } from "../favicons";
+import { useListWindow, windowParts } from "../listWindow";
 import { activeElementIn, useEventRoot } from "../eventRoot";
 import { useMountEffect } from "../hooks/useMountEffect";
 import { dragPreviewCellForPoint, isAltModifierActive, nextFreeDragPosition, snapPalettePosition } from "../paletteDrag";
@@ -26,26 +28,17 @@ function formatAdded(timestamp?: number) {
 }
 
 function BookmarkFavicon({ bookmark }: { bookmark: BookmarkItem }) {
-  const [failed, setFailed] = useState(false);
-  const faviconUrl = bookmark.faviconUrl;
-
-  if (!faviconUrl || failed) {
-    return (
-      <span className="bookmark-favicon-fallback" aria-hidden="true">
-        <GlobeIcon size={14} />
-      </span>
-    );
-  }
-
+  const icon = useFavicon(bookmark.url);
+  if (icon) return <img src={icon} alt="" />;
   return (
-    <img
-      src={faviconUrl}
-      alt=""
-      onError={() => setFailed(true)}
-      loading="lazy"
-    />
+    <span className="bookmark-favicon-fallback" aria-hidden="true">
+      <GlobeIcon size={14} />
+    </span>
   );
 }
+
+/** `.bookmark-row` height plus the list's gap in styles.css. */
+const BOOKMARK_ROW_PITCH = 62;
 
 function BookmarkDetail({
   bookmark,
@@ -190,6 +183,8 @@ export function BookmarkManager({
       })
       .sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0));
   }, [bookmarks, query, selectedFolder]);
+
+  const listWindow = useListWindow(filteredBookmarks.length, selectedIndex, BOOKMARK_ROW_PITCH, 480);
 
   const openSelected = useCallback(
     (bookmark?: BookmarkItem) => {
@@ -623,6 +618,11 @@ export function BookmarkManager({
                 }}
                 placeholder="Search bookmarks"
                 aria-label="Search bookmarks"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="jump-bookmarks"
+                aria-autocomplete="list"
+                aria-activedescendant={filteredBookmarks.length > 0 ? `jump-bookmark-${selectedIndex}` : undefined}
                 autoComplete="off"
                 spellCheck="false"
               />
@@ -633,14 +633,21 @@ export function BookmarkManager({
               className="bookmark-list"
               data-keyboard-nav={isKeyboardNav ? "true" : "false"}
               role="listbox"
+              id="jump-bookmarks"
               aria-label="Bookmarks"
+              onScroll={listWindow.onScroll}
             >
               {filteredBookmarks.length === 0 ? (
                 <div className="bookmark-empty-state">
                   <span>{query ? "No matching bookmarks" : "No bookmarks found"}</span>
                 </div>
               ) : (
-                filteredBookmarks.map((bookmark, index) => {
+                windowParts(listWindow.ranges, filteredBookmarks.length).map((part) => {
+                  if ("skip" in part) {
+                    return <div key={`spacer-${part.at}`} className="list-spacer" aria-hidden="true" style={{ height: part.skip * BOOKMARK_ROW_PITCH - 2 }} />;
+                  }
+                  const { index } = part;
+                  const bookmark = filteredBookmarks[index];
                   const isSelected = index === selectedIndex;
                   const domain = getDisplayDomain(bookmark.url);
 
@@ -653,7 +660,10 @@ export function BookmarkManager({
                       }}
                       className={`bookmark-row ${isSelected ? "selected" : ""}`}
                       role="option"
+                      id={`jump-bookmark-${index}`}
                       aria-selected={isSelected}
+                      aria-setsize={filteredBookmarks.length}
+                      aria-posinset={index + 1}
                       onMouseEnter={disableMouse ? undefined : () => handleRowMouseEnter(index)}
                       onClick={disableMouse ? undefined : () => {
                         if (index === selectedIndex) openSelected(bookmark);
@@ -704,10 +714,10 @@ export function BookmarkManager({
             onClick={disableMouse ? undefined : () => cycleFolder("next")}
             disabled={availableFolders.length === 0}
             title="Switch folder"
-            aria-label={`Actions. Current folder ${selectedFolder ?? "Bookmarks"}. Switch folder`}
+            aria-label={`Current folder ${selectedFolder ?? "Bookmarks"}. Switch folder`}
           >
-            Actions
-            <span className="bookmark-key" aria-hidden="true">K</span>
+            Next folder
+            <span className="bookmark-key" aria-hidden="true">Tab</span>
           </button>
         </div>
       </div>

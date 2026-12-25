@@ -11,7 +11,8 @@ import {
   resolvedThemeColors,
   useResolvedAppearance,
 } from "../appearance";
-import type { AppearanceScheme, ColorScheme, CustomTheme, PaletteViewMode, TabSwitchMode, ThemeColors, ThemeId, ThemeToken, UserSettings } from "../types";
+import type { AppearanceScheme, ColorScheme, CustomTheme, PaletteViewMode, TabSwitchMode, ViewMode, ThemeColors, ThemeId, ThemeToken, UserSettings } from "../types";
+import { normalizeSite } from "../thumbnails";
 import { resolveSettingsRead } from "./settingsState";
 import { useMountEffect } from "../hooks/useMountEffect";
 
@@ -69,11 +70,12 @@ export function Popup() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [importStatus, setImportStatus] = useState<{ kind: "ok" | "error"; message: string } | null>(null);
+  const [siteToBlock, setSiteToBlock] = useState("");
   const rootRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const settingsRevision = useRef(0);
   const isMac = typeof navigator !== "undefined" && navigator.platform.includes("Mac");
-  const defaultSearchShortcut = isMac ? "⌘⇧P" : "Ctrl Shift P";
+  const defaultSearchShortcut = isMac ? "⌘⇧P" : "Alt P";
   const defaultSwitcherShortcut = isMac ? "⌥Q" : "Alt Q";
   const defaultPinShortcut = isMac ? "⌘K" : "Alt K";
   const defaultBookmarksShortcut = isMac ? "⌥B" : "Alt B";
@@ -168,6 +170,13 @@ export function Popup() {
 
   const updateSetting = async <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => {
     await updateSettings({ [key]: value });
+  };
+
+  const blockSite = () => {
+    const site = normalizeSite(siteToBlock);
+    if (!site) return;
+    void updateSetting("thumbnailBlocklist", [...new Set([...settings.thumbnailBlocklist, site])].sort());
+    setSiteToBlock("");
   };
 
   const chooseScheme = (scheme: AppearanceScheme) => {
@@ -684,6 +693,19 @@ export function Popup() {
             </button>
           ))}
         </div>
+        <div className="popup-segmented popup-segmented-second" role="group" aria-label="Command palette results">
+          {(["list", "gallery"] as const satisfies readonly ViewMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className={`popup-segmented-item ${settings.viewMode === mode ? "active" : ""}`}
+              aria-pressed={settings.viewMode === mode}
+              onClick={() => void updateSetting("viewMode", mode)}
+            >
+              <span>{mode === "list" ? "List" : "Thumbnails"}</span>
+            </button>
+          ))}
+        </div>
       </section>
 
       <section className="popup-section" aria-labelledby="tab-switching-label">
@@ -704,6 +726,59 @@ export function Popup() {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="popup-section" aria-labelledby="thumbnails-label">
+        <div className="popup-section-heading">
+          <span id="thumbnails-label">Tab thumbnails</span>
+          <span className="popup-section-context">Kept until the tab closes</span>
+        </div>
+        <label className="popup-toggle-row">
+          <span>Take thumbnails of tabs</span>
+          <input
+            type="checkbox"
+            checked={settings.showThumbnails}
+            onChange={(event) => void updateSetting("showThumbnails", event.target.checked)}
+          />
+        </label>
+        {settings.showThumbnails && (
+          <>
+            <form
+              className="popup-inline-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                blockSite();
+              }}
+            >
+              <input
+                className="popup-text-input"
+                type="text"
+                value={siteToBlock}
+                placeholder="Never on site, e.g. bank.com"
+                aria-label="Site to never take thumbnails of"
+                onChange={(event) => setSiteToBlock(event.target.value)}
+              />
+              <button type="submit" className="popup-btn" disabled={!normalizeSite(siteToBlock)}>Add</button>
+            </form>
+            {settings.thumbnailBlocklist.length > 0 && (
+              <ul className="popup-custom-list">
+                {settings.thumbnailBlocklist.map((site) => (
+                  <li key={site} className="popup-custom-row">
+                    <span className="popup-custom-name" title={site}>{site}</span>
+                    <button
+                      type="button"
+                      className="popup-text-btn"
+                      aria-label={`Allow thumbnails of ${site}`}
+                      onClick={() => void updateSetting("thumbnailBlocklist", settings.thumbnailBlocklist.filter((entry) => entry !== site))}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </section>
 
       <section className="popup-section popup-mouse-settings" aria-labelledby="mouse-settings-label">

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useFavicon } from "./favicons";
 import { CornerDownLeftIcon, GlobeIcon, PinIcon, SearchIcon } from "./icons";
 import type { SearchResult } from "./paletteSearch";
 
@@ -10,50 +10,23 @@ function historyHostname(url: string) {
   }
 }
 
-function PinnedFavicon({ result }: { result: Extract<SearchResult, { kind: "pinned" }> }) {
-  const [failed, setFailed] = useState(false);
-  const source = result.tab.faviconUrl || `chrome://favicon/size/32@1x/${encodeURIComponent(result.tab.url)}`;
-  if (failed) return <GlobeIcon size={16} />;
-  return <img className="item-icon tab-favicon" src={source} alt="" onError={() => setFailed(true)} />;
-}
-
-function HistoryFavicon({ result }: { result: Extract<SearchResult, { kind: "visited" }> }) {
-  const [source, setSource] = useState(
-    result.item.faviconUrl ?? `chrome://favicon/size/16@1x/${encodeURIComponent(result.item.url)}`,
-  );
-  const [usedFallback, setUsedFallback] = useState(false);
-
-  if (!source) return <GlobeIcon size={16} />;
-  return (
-    <img
-      className="history-favicon"
-      src={source}
-      alt=""
-      onError={() => {
-        if (!usedFallback) {
-          setUsedFallback(true);
-          try {
-            const hostname = new URL(result.item.url).hostname;
-            setSource(`https://www.google.com/s2/favicons?sz=32&domain_url=${encodeURIComponent(hostname)}`);
-          } catch {
-            setSource("");
-          }
-        } else {
-          setSource("");
-        }
-      }}
-    />
-  );
+function PageFavicon({ url, className }: { url: string; className: string }) {
+  const icon = useFavicon(url);
+  return icon ? <img className={className} src={icon} alt="" /> : <GlobeIcon size={16} />;
 }
 
 export function PaletteAction({
   result,
+  id,
+  setSize,
   index,
   isSelected,
   onClick,
   onMouseEnter,
 }: {
   result: Exclude<SearchResult, { kind: "tab" }>;
+  id?: string;
+  setSize?: number;
   index: number;
   isSelected: boolean;
   onClick?: () => void;
@@ -64,20 +37,26 @@ export function PaletteAction({
   const isHistory = result.kind === "history";
   const isVisited = result.kind === "visited";
   const isPinned = result.kind === "pinned";
+  const isBookmark = result.kind === "bookmark";
   const title = isPinned ? result.tab.title
+    : isBookmark ? result.bookmark.title
     : isBang || isUrl || isHistory
       ? (isBang || isHistory ? result.query : result.url)
       : isVisited ? result.item.title : result.query;
   const domain = isPinned ? result.tab.hostname || historyHostname(result.tab.url)
+    : isBookmark ? historyHostname(result.bookmark.url)
     : isBang ? `${result.label} (!${result.bang})`
     : isUrl ? "Open URL"
     : isHistory ? "Recent search"
     : isVisited ? historyHostname(result.item.url)
     : "Search on Web";
-  const actionLabel = isPinned || isBang || isUrl || isVisited ? "Open Tab" : isHistory ? "Search again" : "Search";
+  const actionLabel = isBookmark ? "Open Bookmark" : isPinned || isBang || isUrl || isVisited ? "Open Tab" : isHistory ? "Search again" : "Search";
 
   return (
     <div
+      id={id}
+      aria-setsize={setSize}
+      aria-posinset={index + 1}
       data-index={index}
       className={`list-row palette-action-row ${isSelected ? "selected" : ""}`}
       role="option"
@@ -88,12 +67,13 @@ export function PaletteAction({
       <div className="list-row-left">
         {isPinned ? (
           <span className="tab-favicon-wrapper">
-            <PinnedFavicon result={result} />
+            <PageFavicon url={result.tab.url} className="item-icon tab-favicon" />
           </span>
         ) : (
           <span className="action-icon-badge">
             {isBang || isUrl ? <GlobeIcon size={16} />
-              : isVisited ? <HistoryFavicon result={result} />
+              : isBookmark ? <PageFavicon url={result.bookmark.url} className="history-favicon" />
+              : isVisited ? <PageFavicon url={result.item.url} className="history-favicon" />
               : <SearchIcon size={16} />}
           </span>
         )}

@@ -64,6 +64,10 @@ const context = await chromium.launchPersistentContext(profile, {
 
 try {
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+  // The first-run page is not part of this check.
+  const welcome = context.pages().find((entry) => entry.url().endsWith("/welcome.html")) ??
+    (await context.waitForEvent("page", { timeout: 3000 }).catch(() => undefined));
+  await welcome?.close();
   // Reuse the page the browser opened with, so the tab count is exactly TABS.
   const pages = [context.pages()[0] ?? await context.newPage()];
   await pages[0].goto(`${origin}/tab-0`, { waitUntil: "load" });
