@@ -52,9 +52,9 @@ Sites that grab the keyboard (ChatGPT, web IDEs, pages with embedded frames) no 
 
 ### Faster
 
-- The palette is preloaded in every tab and opens in under 1 ms.
+- The palette is preloaded in every tab, so opening it takes about 1 ms of processor time or less (0.6 to 1.0 ms on a Ryzen 7 5800X, with 3 to 100 tabs), before the browser draws it.
 - Tab thumbnails are captured ahead of time, not when the switcher opens.
-- The switcher draws only the cards you can see, so it stays quick with many tabs.
+- The switcher and the search list draw only the items near the ones you can see, so they stay quick with many tabs.
 
 ![The search palette filtering open tabs on MDN](docs/screenshots/search.png)
 
