@@ -279,15 +279,15 @@ export function App({
       : []);
     if (!trimmed) return;
     historySearchTimerRef.current = window.setTimeout(() => {
-      void searchBookmarks(trimmed).then((items) => {
-        if (historyRequestIdRef.current === requestId) setBookmarks(items);
-      }).catch(() => undefined);
-      void getBrowserHistory(trimmed, 8).then((items) => {
+      // One update for both, so the list renders once. What is already listed
+      // stays when either is unavailable.
+      void Promise.allSettled([searchBookmarks(trimmed), getBrowserHistory(trimmed, 8)]).then(([marks, visits]) => {
         if (historyRequestIdRef.current !== requestId) return;
-        const seen = new Set(localMatches.map((item) => item.id));
-        setBrowserHistory([...localMatches, ...items.filter((item) => !seen.has(item.id))]);
-      }).catch(() => {
-        // Keep locally available history visible when Chrome history is unavailable.
+        if (marks.status === "fulfilled") setBookmarks(marks.value);
+        if (visits.status === "fulfilled") {
+          const seen = new Set(localMatches.map((item) => item.id));
+          setBrowserHistory([...localMatches, ...visits.value.filter((item) => !seen.has(item.id))]);
+        }
       });
     }, 100);
   }, [recentBrowserHistory]);

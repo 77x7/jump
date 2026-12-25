@@ -41,15 +41,35 @@ function isTypoOf(token: string, words: string[]) {
   });
 }
 
-/** 1000 (exact) down to 100 (misspelled); -1 when it does not match. */
-export function matchScore(page: Matchable, query: string) {
-  const normalized = normalizeText(query.trim());
+const splitWords = (value: string) => value.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+function prepare(page: Matchable) {
   const title = normalizeText(page.title);
   const hostname = normalizeText(page.hostname);
   const url = normalizeText(page.url);
+  return {
+    title, hostname, url,
+    words: splitWords(`${title} ${hostname}`),
+    initials: splitWords(title).map((word) => word[0]).join(""),
+  };
+}
+
+// Kept per page object, so typing does not prepare every tab again per letter.
+// The objects are never changed in place; a new tab list has new ones.
+const prepared = new WeakMap<Matchable, ReturnType<typeof prepare>>();
+
+function preparedText(page: Matchable) {
+  let text = prepared.get(page);
+  if (!text) prepared.set(page, text = prepare(page));
+  return text;
+}
+
+/** 1000 (exact) down to 100 (misspelled); -1 when it does not match. */
+export function matchScore(page: Matchable, query: string) {
+  const normalized = normalizeText(query.trim());
+  const { title, hostname, url, words, initials } = preparedText(page);
   if (title === normalized || hostname === normalized) return 1000;
   if (title.startsWith(normalized) || hostname.startsWith(normalized)) return 800;
-  const words = `${title} ${hostname}`.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   if (words.some((word) => word.startsWith(normalized))) return 700;
   if (title.includes(normalized)) return 600;
   if (hostname.includes(normalized)) return 500;
@@ -58,7 +78,6 @@ export function matchScore(page: Matchable, query: string) {
   const searchable = `${title} ${hostname} ${url}`;
   if (tokens.length > 1 && tokens.every((token) => searchable.includes(token))) return 200;
   // Initials: "qp" finds "Quarterly plan".
-  const initials = title.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((word) => word[0]).join("");
   if (normalized.length >= 2 && initials.startsWith(normalized)) return 150;
   if (tokens.length > 0 && tokens.every((token) => searchable.includes(token) || isTypoOf(token, words))) return 100;
   return -1;
