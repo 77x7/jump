@@ -118,6 +118,7 @@ export type BrowserMessage =
   | { type: "get-tabs" }
   | { type: "get-tab-previews"; tabIds: number[] }
   | { type: "get-favicons"; pages: { url: string; version: string }[] }
+  | { type: "search-bookmarks"; query: string }
   /** To an open palette: the tab list changed. */
   | { type: "tabs-changed" }
   /** From a page where nothing drawn in it can take the keyboard. */

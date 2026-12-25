@@ -543,6 +543,11 @@ async function getBookmarks(): Promise<BookmarkItem[]> {
   return flattenBookmarks(tree).sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0));
 }
 
+async function searchBookmarks(query: string): Promise<BookmarkItem[]> {
+  const nodes = await chrome.bookmarks.search(query);
+  return flattenBookmarks(nodes.filter((node) => node.url)).slice(0, 8);
+}
+
 type OpenMessage = Extract<BrowserMessage, { type: "open-palette" }>;
 
 // Chrome does not let extensions draw on its own pages (New Tab, Settings,
@@ -711,6 +716,11 @@ chrome.runtime.onMessage.addListener((message: BrowserMessage, sender, sendRespo
 
   if (message.type === "get-favicons") {
     void Promise.all(message.pages.slice(0, 32).map(faviconFor)).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === "search-bookmarks") {
+    void searchBookmarks(message.query).then(sendResponse, () => sendResponse([]));
     return true;
   }
 

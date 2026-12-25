@@ -59,6 +59,11 @@ export async function getFavicons(pages: { url: string; version: string }[]): Pr
   return Array.isArray(response) ? response : [];
 }
 
+export async function searchBookmarks(query: string): Promise<BookmarkItem[]> {
+  const response: unknown = await chrome.runtime.sendMessage({ type: "search-bookmarks", query } satisfies BrowserMessage);
+  return Array.isArray(response) ? response : [];
+}
+
 type TabMuteResult = { ok: boolean; muted: boolean };
 
 function isTabMuteResult(value: unknown): value is TabMuteResult {

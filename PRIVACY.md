@@ -13,7 +13,7 @@ Jump has no server, accounts, analytics or advertising. It does not send your ta
 - **Open tabs:** titles, addresses, and whether a tab is active, playing sound or muted, to list, search and switch tabs.
 - **Tab thumbnails:** a small picture of a tab's visible area, taken shortly after you view the tab, for the visual switcher. It shows whatever was on screen. In Jump's settings you can turn thumbnails off, or exclude sites.
 - **Browsing history:** titles and addresses of visited pages. Recently visited pages are read when a page loads Jump, and matching ones as you search.
-- **Bookmarks:** titles, addresses, folders and dates, read when you open the bookmark manager.
+- **Bookmarks:** titles, addresses, folders and dates, read when you open the bookmark manager, and matching ones as you search.
 - **Site icons:** read from Chrome's own icon store on your device. Jump does not contact websites or an icon service to get them.
 - **Access to all websites:** needed to show Jump on top of the page you are on, keep your typing out of that page, and take thumbnails. Jump does not read the contents of pages otherwise.
 

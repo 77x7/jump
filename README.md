@@ -25,6 +25,16 @@ Two sliders set how see-through the palette and switcher are, and how much the p
 
 <img src="docs/screenshots/settings.png" alt="The settings popup: appearance, theme, panel background sliders and color pickers" width="365">
 
+### Forgiving search
+
+Search finds tabs despite a typo (`githb`), by initials (`qp` for "Quarterly plan") and without accents, and includes your bookmarks.
+
+### Private by default
+
+- Site icons come from Chrome's own store, so no site or icon service learns which tabs you have open.
+- Turn tab thumbnails off, or exclude sites, in the settings.
+- Private windows, if you allow Jump there, stay apart from normal ones and save nothing.
+
 ### Works on protected pages
 
 Chrome doesn't let extensions draw on its own pages (New Tab, `chrome://settings`, the Web Store). On those pages the shortcuts open the palette in the toolbar popup instead. It's the same palette, with your theme and settings, so `Ctrl+T` then the search shortcut still works without the mouse.

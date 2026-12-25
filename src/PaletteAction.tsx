@@ -37,17 +37,20 @@ export function PaletteAction({
   const isHistory = result.kind === "history";
   const isVisited = result.kind === "visited";
   const isPinned = result.kind === "pinned";
+  const isBookmark = result.kind === "bookmark";
   const title = isPinned ? result.tab.title
+    : isBookmark ? result.bookmark.title
     : isBang || isUrl || isHistory
       ? (isBang || isHistory ? result.query : result.url)
       : isVisited ? result.item.title : result.query;
   const domain = isPinned ? result.tab.hostname || historyHostname(result.tab.url)
+    : isBookmark ? historyHostname(result.bookmark.url)
     : isBang ? `${result.label} (!${result.bang})`
     : isUrl ? "Open URL"
     : isHistory ? "Recent search"
     : isVisited ? historyHostname(result.item.url)
     : "Search on Web";
-  const actionLabel = isPinned || isBang || isUrl || isVisited ? "Open Tab" : isHistory ? "Search again" : "Search";
+  const actionLabel = isBookmark ? "Open Bookmark" : isPinned || isBang || isUrl || isVisited ? "Open Tab" : isHistory ? "Search again" : "Search";
 
   return (
     <div
@@ -69,6 +72,7 @@ export function PaletteAction({
         ) : (
           <span className="action-icon-badge">
             {isBang || isUrl ? <GlobeIcon size={16} />
+              : isBookmark ? <PageFavicon url={result.bookmark.url} className="history-favicon" />
               : isVisited ? <PageFavicon url={result.item.url} className="history-favicon" />
               : <SearchIcon size={16} />}
           </span>
