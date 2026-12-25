@@ -121,15 +121,26 @@ function keepFocusOutOfFrames(event: Event) {
   }, 0);
 }
 
+// Whether an event was fired in the palette. Seen from the window its target is
+// the palette's host, or, when the palette had to join a dialog inside a shadow
+// root (see content.tsx), the outermost element around it; then only focus
+// tells the palette's events from those of the dialog.
+function comesFromPalette(event: Event, host: HTMLElement, shadowRoot: ShadowRoot) {
+  let outermost: Element = host;
+  for (let root = host.getRootNode(); root instanceof ShadowRoot; root = outermost.getRootNode()) outermost = root.host;
+  return event.target === outermost && (outermost === host || shadowRoot.activeElement !== null);
+}
+
 // Registered at document_start, before any page script, so these window capture
 // listeners run before the page's own global shortcuts. Events from inside the
 // closed shadow root are retargeted to `host` here; stopping them at the window
 // keeps page capture listeners from ever seeing palette keystrokes.
 function handlePageEvent(event: Event) {
   const { host, shadowRoot, mountPoint, lastFocus } = state;
-  if (!host || !shadowRoot || !mountPoint) return;
+  // A palette the page removed from the document must not keep swallowing keys.
+  if (!host?.isConnected || !shadowRoot || !mountPoint) return;
 
-  const fromPalette = event.target === host;
+  const fromPalette = comesFromPalette(event, host, shadowRoot);
   if (!fromPalette && !KEY_EVENT_TYPES.has(event.type)) return;
 
   event.stopImmediatePropagation();

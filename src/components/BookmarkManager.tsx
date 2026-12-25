@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { getBookmarks, openBookmark } from "../browser";
 import { BookmarkIcon, ChevronDownIcon, ChevronLeftIcon, CornerDownLeftIcon, GlobeIcon } from "../icons";
+import { useFavicon } from "../favicons";
 import { activeElementIn, useEventRoot } from "../eventRoot";
 import { useMountEffect } from "../hooks/useMountEffect";
 import { dragPreviewCellForPoint, isAltModifierActive, nextFreeDragPosition, snapPalettePosition } from "../paletteDrag";
@@ -25,25 +26,26 @@ function formatAdded(timestamp?: number) {
   return `${day} at ${time}`;
 }
 
+// The list holds every bookmark, so a row asks for its icon only once in view.
 function BookmarkFavicon({ bookmark }: { bookmark: BookmarkItem }) {
-  const [failed, setFailed] = useState(false);
-  const faviconUrl = bookmark.faviconUrl;
+  const placeholderRef = useRef<HTMLSpanElement>(null);
+  const [inView, setInView] = useState(false);
+  const icon = useFavicon(inView ? bookmark.url : "");
+  useEffect(() => {
+    const element = placeholderRef.current;
+    if (inView || !element) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setInView(true);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [inView]);
 
-  if (!faviconUrl || failed) {
-    return (
-      <span className="bookmark-favicon-fallback" aria-hidden="true">
-        <GlobeIcon size={14} />
-      </span>
-    );
-  }
-
+  if (icon) return <img src={icon} alt="" />;
   return (
-    <img
-      src={faviconUrl}
-      alt=""
-      onError={() => setFailed(true)}
-      loading="lazy"
-    />
+    <span ref={placeholderRef} className="bookmark-favicon-fallback" aria-hidden="true">
+      <GlobeIcon size={14} />
+    </span>
   );
 }
 

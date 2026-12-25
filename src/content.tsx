@@ -70,6 +70,11 @@ function createPalette(mode: PaletteMode, message?: OpenMessage): Palette {
   shadow.adoptedStyleSheets = [paletteStyles()];
   const point = document.createElement("div");
   shadow.append(point);
+  // Without focus in the palette its keys arrive at `point` (see keyGuard.ts)
+  // and no handler of the palette sees them: Escape must close it even then.
+  shadow.addEventListener("keydown", (event) => {
+    if (event.target === point && (event as KeyboardEvent).key === "Escape") closePalette(palette);
+  });
   document.documentElement.append(host);
   const palette: Palette = { mode, host, shadow, point, root: createRoot(point), openHandlerRef: {}, activateRef: {} };
   if (message) {
@@ -102,6 +107,71 @@ function revealPalette(palette: Palette) {
   palette.host.removeAttribute("aria-hidden");
 }
 
+const FOCUS_TARGET = ".search-input, .switcher-hud";
+
+function takesFocus(palette: Palette) {
+  if (!palette.shadow.activeElement) {
+    palette.shadow.querySelector<HTMLElement>(FOCUS_TARGET)?.focus({ preventScroll: true });
+  }
+  return palette.shadow.activeElement !== null;
+}
+
+/** Modal dialogs and full-screen elements, innermost last, also inside shadow roots. */
+function modalElements(root: Document | ShadowRoot, found: Element[] = []) {
+  for (const element of root.querySelectorAll("*")) {
+    if (element.matches(":modal")) found.push(element);
+    const inner = element instanceof HTMLElement ? chrome.dom?.openOrClosedShadowRoot?.(element) ?? element.shadowRoot : null;
+    if (inner) modalElements(inner, found);
+  }
+  return found;
+}
+
+/**
+ * Nothing in the page's normal layer can cover the palette, but a modal dialog,
+ * a full-screen element or a popover (the browser's "top layer") does, and the
+ * first two also make everything outside them unfocusable. Then the palette
+ * joins the top layer, inside the blocking element.
+ */
+function ensureReachable(palette: Palette) {
+  if (document.querySelector(":modal, :popover-open")) {
+    void bringToTopLayer(palette);
+    return;
+  }
+  // A dialog inside a shadow root is not found by the query above. The
+  // bookmark manager focuses itself just after rendering, so look then.
+  setTimeout(() => {
+    if (active === palette && !takesFocus(palette)) void bringToTopLayer(palette);
+  }, 60);
+}
+
+async function bringToTopLayer(palette: Palette) {
+  const { host } = palette;
+  // Undo the browser's own popover box.
+  host.style.cssText += "display:block;margin:0;border:0;padding:0;width:auto;height:auto;max-width:none;max-height:none;background:none;overflow:visible;";
+  host.popover = "manual";
+  const showIn = (parent: Element) => {
+    try {
+      if (host.parentElement !== parent) parent.append(host);
+      if (!host.matches(":popover-open")) host.showPopover();
+      return host.checkVisibility() && takesFocus(palette);
+    } catch {
+      return false;
+    }
+  };
+  if (showIn(document.documentElement)) return;
+  for (const element of modalElements(document).reverse()) if (showIn(element)) return;
+  // A full-screen video or frame cannot contain the palette: leave full screen.
+  if (document.fullscreenElement) {
+    await document.exitFullscreen().catch(() => undefined);
+    if (active !== palette || showIn(document.documentElement)) return;
+  }
+  // Never leave a palette that cannot be used or closed with the keyboard:
+  // the toolbar popup is outside the page.
+  if (active !== palette) return;
+  closePalette(palette);
+  void chrome.runtime.sendMessage({ type: "palette-blocked", mode: palette.mode } satisfies BrowserMessage).catch(() => undefined);
+}
+
 function closePalette(palette: Palette) {
   palette.root.unmount();
   palette.host.remove();
@@ -115,6 +185,9 @@ function closePalette(palette: Palette) {
 }
 
 function openPalette(message: OpenMessage) {
+  // The page removed or hid the open palette (for example with the dialog it
+  // was in): drop it and open a new one.
+  if (active && !active.host.checkVisibility()) closePalette(active);
   if (active) {
     // Already showing: the palette handles cycling and mode changes itself.
     active.openHandlerRef.current?.(message);
@@ -128,8 +201,9 @@ function openPalette(message: OpenMessage) {
     guardPalette(ready);
     ready.activateRef.current?.(message);
     revealPalette(ready);
+    ensureReachable(ready);
   } else {
-    createPalette(mode, message);
+    ensureReachable(createPalette(mode, message));
   }
   scheduleStandby();
 }

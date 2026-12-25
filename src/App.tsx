@@ -120,6 +120,7 @@ export function App({
   // while it closes, such as the release of the Escape or Enter just pressed,
   // or of Alt, must not decide again.
   const switcherDoneRef = useRef(false);
+  const ignoreReleaseRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const switcherRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -135,6 +136,7 @@ export function App({
   tabsRef.current = tabs;
   modeRef.current = mode;
   const tabsRequestIdRef = useRef(0);
+  const keepSelectedTabRef = useRef<number | undefined>(undefined);
   const tabsVersionRef = useRef(initialTabsVersion);
   // A ref, not state: revealing must not re-render the palette.
   const standbyRef = useRef(startInStandby);
@@ -299,6 +301,15 @@ export function App({
       // Usually identical to the list sent with the open: skip a re-render.
       if (version && version === tabsVersionRef.current) return;
       tabsVersionRef.current = version;
+      // An open palette follows live changes: keep the same tab selected when
+      // others come or go.
+      if (!standbyRef.current && !initialSwitcherSelectionPending.current) {
+        const index = selectedIndexRef.current;
+        const result = resultsRef.current[index];
+        keepSelectedTabRef.current = modeRef.current === "switcher"
+          ? tabsRef.current[index]?.id
+          : result?.kind === "tab" ? result.tab.id : undefined;
+      }
       const staleTabIds = stalePreviewTabIds(tabsRef.current, tabList);
       invalidateTabPreviews(staleTabIds);
       tabsRef.current = tabList;
@@ -443,6 +454,8 @@ export function App({
       if (message.type === "open-palette") {
         // In a page the content script routes opens (see openHandlerRef).
         if (!openHandlerRef) handleOpenMessage(message);
+      } else if (message.type === "tabs-changed") {
+        void refreshTabsRef.current();
       } else if (message.type === "cycle-tab-switcher") {
         setSelectedIndex((curr) => {
           const currentTabs = tabsRef.current;
@@ -493,13 +506,16 @@ export function App({
     async (targetTab?: PaletteTab) => {
       if (!targetTab || switcherDoneRef.current) return;
       switcherDoneRef.current = true;
-      try {
-        await activateTab(targetTab);
-      } catch (error) {
-        switcherDoneRef.current = false;
-        throw error;
+      if (await activateTab(targetTab).catch(() => false)) {
+        handleClose();
+        return;
       }
-      handleClose();
+      // The tab is gone (closed meanwhile): stay open and usable, with a fresh list.
+      // The key that chose it is still down; its release must not choose again.
+      ignoreReleaseRef.current = true;
+      switcherDoneRef.current = false;
+      tabsVersionRef.current = undefined;
+      void refreshTabsRef.current();
     },
     [handleClose]
   );
@@ -561,7 +577,7 @@ export function App({
         paletteDragModifierRef.current = false;
         setIsPaletteDragReady(false);
       }
-      if (modeRef.current !== "switcher" || switcherDoneRef.current || isClosingRef.current) return;
+      if (modeRef.current !== "switcher" || switcherDoneRef.current || isClosingRef.current || ignoreReleaseRef.current) return;
       if (event.key === "Alt" || !event.altKey) {
         const currentTabs = tabsRef.current;
         const currentIndex = selectedIndexRef.current;
@@ -575,6 +591,7 @@ export function App({
 
     const handleWindowKeyDown = (event: Event) => {
       if (!(event instanceof KeyboardEvent)) return;
+      ignoreReleaseRef.current = false;
       if (isAltModifierActive(event)) {
         paletteDragModifierRef.current = true;
         setIsPaletteDragReady(!settingsRef.current.disableMouseCommandPalette);
@@ -643,6 +660,15 @@ export function App({
   );
   // Keep the latest result set available to the external message listener without syncing state.
   resultsRef.current = results;
+  useLayoutEffect(() => {
+    const keptTabId = keepSelectedTabRef.current;
+    keepSelectedTabRef.current = undefined;
+    if (keptTabId === undefined) return;
+    const index = isSwitcher
+      ? tabs.findIndex((tab) => tab.id === keptTabId)
+      : results.findIndex((result) => result.kind === "tab" && result.tab.id === keptTabId);
+    if (index >= 0) setSelectedIndex(index);
+  }, [isSwitcher, results, tabs]);
   useLayoutEffect(() => {
     const itemCount = isSwitcher ? tabs.length : results.length;
     setSelectedIndex((index) => Math.min(index, Math.max(0, itemCount - 1)));

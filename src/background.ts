@@ -13,7 +13,6 @@ type HistoryResult = {
   id: string;
   url: string;
   title: string;
-  faviconUrl?: string;
   lastVisitTime?: number;
 };
 
@@ -84,13 +83,17 @@ async function compactPreview(dataUrl: string) {
   }
 }
 
+// Chrome shares session storage between normal and private windows, so a
+// private window's previews stay in this worker's memory only.
+const previewStore = chrome.extension.inIncognitoContext ? undefined : chrome.storage.session;
+
 function previewIndexObject() {
   return Object.fromEntries([...previewIndex].map(([tabId, stamp]) => [String(tabId), stamp]));
 }
 
 async function persistPreview(entry: PreviewEntry) {
   try {
-    await chrome.storage.session.set({ [previewStorageKey(entry.tabId)]: entry, [PREVIEW_INDEX_KEY]: previewIndexObject() });
+    await previewStore?.set({ [previewStorageKey(entry.tabId)]: entry, [PREVIEW_INDEX_KEY]: previewIndexObject() });
   } catch {
     // The in-memory cache remains usable if session storage is unavailable.
   }
@@ -113,7 +116,7 @@ async function loadPreviews(tabIds: number[]) {
   };
   const missing = tabIds.filter((tabId) => previewIndex.has(tabId) && !current(tabId));
   if (missing.length > 0) {
-    const stored = await chrome.storage.session.get(missing.map(previewStorageKey)).catch(() => ({}));
+    const stored = await previewStore?.get(missing.map(previewStorageKey)).catch(() => ({})) ?? {};
     for (const entry of parsePreviewEntries(Object.values(stored))) {
       const stamp = previewIndex.get(entry.tabId);
       if (stamp?.capturedAt === entry.capturedAt && stamp.url === entry.url && !current(entry.tabId)) {
@@ -126,10 +129,9 @@ async function loadPreviews(tabIds: number[]) {
 
 // Session storage is cleared whenever the extension is reloaded or updated,
 // so no older preview format can be present.
-const previewIndexReady = chrome.storage.session
-  .get(PREVIEW_INDEX_KEY)
+const previewIndexReady = (previewStore?.get(PREVIEW_INDEX_KEY) ?? Promise.resolve(undefined))
   .then((stored) => {
-    const index: unknown = stored[PREVIEW_INDEX_KEY];
+    const index: unknown = stored?.[PREVIEW_INDEX_KEY];
     if (typeof index !== "object" || index === null) return;
     for (const [tabId, stamp] of Object.entries(index)) {
       if (typeof stamp?.url === "string" && typeof stamp.capturedAt === "number" && !previewIndex.has(Number(tabId))) {
@@ -147,8 +149,8 @@ async function removeCachedPreviews(tabIds: number[]) {
     previewIndex.delete(tabId);
     previewImages.delete(tabId);
   });
-  await chrome.storage.session.remove(present.map(previewStorageKey)).catch(() => undefined);
-  await chrome.storage.session.set({ [PREVIEW_INDEX_KEY]: previewIndexObject() }).catch(() => undefined);
+  await previewStore?.remove(present.map(previewStorageKey)).catch(() => undefined);
+  await previewStore?.set({ [PREVIEW_INDEX_KEY]: previewIndexObject() }).catch(() => undefined);
 }
 
 async function capturePreview(tabId: number, windowId: number) {
@@ -279,7 +281,6 @@ function searchHistory(query: string, maxResults: number) {
         id: item.id,
         url: item.url,
         title: item.title?.trim() || item.url,
-        faviconUrl: "faviconUrl" in item && typeof item.faviconUrl === "string" ? item.faviconUrl : undefined,
         lastVisitTime: item.lastVisitTime,
       }))
     );
@@ -330,6 +331,16 @@ function cachedTabs() {
   return tabsCache;
 }
 
+// A palette in a page cannot listen for tab events itself. Only the tab on
+// screen in each window can show one; a page without an open palette ignores it.
+async function notifyOpenPalettes() {
+  const visible = await chrome.tabs.query({ active: true }).catch(() => []);
+  for (const tab of visible) {
+    if (tab.id === undefined || !canHostPalette(tab)) continue;
+    void chrome.tabs.sendMessage(tab.id, { type: "tabs-changed" } satisfies BrowserMessage).catch(() => undefined);
+  }
+}
+
 function invalidateTabs() {
   tabsCache = undefined;
   if (tabsRebuildTimer !== undefined) clearTimeout(tabsRebuildTimer);
@@ -337,6 +348,7 @@ function invalidateTabs() {
   tabsRebuildTimer = setTimeout(() => {
     tabsRebuildTimer = undefined;
     void cachedTabs().catch(() => undefined);
+    void notifyOpenPalettes();
   }, 60);
 }
 
@@ -387,7 +399,6 @@ async function getTabs(): Promise<PaletteTab[]> {
       url: matchingTab.url,
       title: matchingTab.title?.trim() || pinnedTab.title,
       hostname: hostnameFor(matchingTab.url),
-      ...(matchingTab.favIconUrl ? { faviconUrl: matchingTab.favIconUrl } : {}),
     }];
   });
   if (JSON.stringify(pinnedTabs) !== JSON.stringify(settings.pinnedTabs)) {
@@ -403,7 +414,6 @@ async function getTabs(): Promise<PaletteTab[]> {
           url: matchingTab.url,
           title: matchingTab.title?.trim() || pinnedTab.title,
           hostname: hostnameFor(matchingTab.url),
-          ...(matchingTab.favIconUrl ? { faviconUrl: matchingTab.favIconUrl } : {}),
         }];
       });
       await saveStoredSettings({ pinnedTabs: migratedTabs });
@@ -425,7 +435,7 @@ async function getTabs(): Promise<PaletteTab[]> {
         url: tab.url || "",
         hostname: hostnameFor(tab.url),
         index: tab.index,
-        faviconUrl: tab.favIconUrl,
+        iconVersion: iconVersion(tab.favIconUrl),
         active: Boolean(tab.active),
         windowFocused: focusedWindows.has(tab.windowId),
         pinned: pinnedTabs.some((pinnedTab) => {
@@ -462,14 +472,44 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   }
 });
 
-function bookmarkFaviconUrl(url: string) {
+// Icons come from Chrome's own icon store (the "favicon" permission): local, so
+// no site or icon service learns which pages the user has open, bookmarked or
+// visited. They are sent as data: URLs because a page can watch the requests
+// of images inside it, even with a chrome-extension: address.
+const FAVICON_CACHE_LIMIT = 1000;
+const faviconCache = new Map<string, string>();
+let defaultFavicon: Promise<string | null> | undefined;
+
+/** Short fingerprint of a tab's icon address, so a changed icon is fetched again. */
+function iconVersion(favIconUrl?: string) {
+  if (!favIconUrl) return undefined;
+  let hash = favIconUrl.length;
+  for (let index = 0; index < Math.min(favIconUrl.length, 2000); index += 1) hash = (hash * 31 + favIconUrl.charCodeAt(index)) | 0;
+  return hash.toString(36);
+}
+
+async function readFavicon(pageUrl: string) {
   try {
-    return url.startsWith("http")
-      ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(url).hostname)}&sz=32`
-      : undefined;
+    const response = await fetch(`${chrome.runtime.getURL("/_favicon/")}?pageUrl=${encodeURIComponent(pageUrl)}&size=32`);
+    if (!response.ok) return null;
+    return `data:image/png;base64,${bytesToBase64(new Uint8Array(await response.arrayBuffer()))}`;
   } catch {
-    return undefined;
+    return null;
   }
+}
+
+async function faviconFor({ url, version }: { url: string; version: string }) {
+  const key = `${version}\n${url}`;
+  const cached = faviconCache.get(key);
+  if (cached) return cached;
+  // Chrome answers with a generic globe for unknown pages; the palette draws
+  // its own, and asks again later in case the icon arrives.
+  defaultFavicon ??= readFavicon("https://no-icon.invalid/");
+  const [icon, generic] = await Promise.all([readFavicon(url), defaultFavicon]);
+  if (!icon || icon === generic) return null;
+  if (faviconCache.size >= FAVICON_CACHE_LIMIT) faviconCache.delete(faviconCache.keys().next().value!);
+  faviconCache.set(key, icon);
+  return icon;
 }
 
 function flattenBookmarks(nodes: chrome.bookmarks.BookmarkTreeNode[], folderPath: string[] = []): BookmarkItem[] {
@@ -482,7 +522,6 @@ function flattenBookmarks(nodes: chrome.bookmarks.BookmarkTreeNode[], folderPath
         url: node.url,
         folderPath,
         dateAdded: node.dateAdded,
-        ...(bookmarkFaviconUrl(node.url) ? { faviconUrl: bookmarkFaviconUrl(node.url) } : {}),
       }];
     }
     return node.children ? flattenBookmarks(node.children, nextPath) : [];
@@ -629,6 +668,12 @@ chrome.commands.onCommand.addListener((command) => {
   }
 });
 
+// Show the shortcuts once after installing: Chrome silently leaves a shortcut
+// unset when something else already uses its keys.
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === "install" && !chrome.extension.inIncognitoContext) void chrome.tabs.create({ url: "welcome.html" });
+});
+
 chrome.action.onClicked.addListener(() => void openSearchPalette());
 
 chrome.runtime.onMessage.addListener((message: BrowserMessage, sender, sendResponse) => {
@@ -647,6 +692,19 @@ chrome.runtime.onMessage.addListener((message: BrowserMessage, sender, sendRespo
   if (message.type === "get-tabs") {
     void cachedTabs().then(sendResponse, () => sendResponse({ tabs: [], version: "" } satisfies TabList));
     return true;
+  }
+
+  if (message.type === "get-favicons") {
+    void Promise.all(message.pages.slice(0, 32).map(faviconFor)).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === "palette-blocked") {
+    const tab = sender.tab;
+    void openPaletteData().then((data) => openInToolbarPopup({
+      type: "open-palette", mode: message.mode, activeTabId: tab?.id, ...data,
+    }));
+    return false;
   }
 
   if (message.type === "get-bookmarks") {
@@ -674,7 +732,7 @@ chrome.runtime.onMessage.addListener((message: BrowserMessage, sender, sendRespo
   if (message.type === "activate-tab") {
     void chrome.tabs.update(message.tab.id, { active: true })
       .then(() => chrome.windows.update(message.tab.windowId, { focused: true }))
-      .then(() => sendResponse({ ok: true }));
+      .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
     return true;
   }
 
@@ -690,6 +748,11 @@ chrome.runtime.onMessage.addListener((message: BrowserMessage, sender, sendRespo
   }
 
   if (message.type === "set-tab-pinned") {
+    // Pins are saved and synced, so a private tab cannot be pinned.
+    if (chrome.extension.inIncognitoContext) {
+      sendResponse({ ok: false });
+      return false;
+    }
     const operation = enqueuePinUpdate(async () => {
       const settings = await getStoredSettings();
       const pinnedTabs = settings.pinnedTabs.filter((tab) => tab.identity !== message.tab.identity);

@@ -73,7 +73,7 @@ export function Popup() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const settingsRevision = useRef(0);
   const isMac = typeof navigator !== "undefined" && navigator.platform.includes("Mac");
-  const defaultSearchShortcut = isMac ? "⌘⇧P" : "Ctrl Shift P";
+  const defaultSearchShortcut = isMac ? "⌘⇧P" : "Alt P";
   const defaultSwitcherShortcut = isMac ? "⌥Q" : "Alt Q";
   const defaultPinShortcut = isMac ? "⌘K" : "Alt K";
   const defaultBookmarksShortcut = isMac ? "⌥B" : "Alt B";

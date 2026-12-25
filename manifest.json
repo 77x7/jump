@@ -17,7 +17,8 @@
     "storage",
     "search",
     "history",
-    "bookmarks"
+    "bookmarks",
+    "favicon"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -42,6 +43,7 @@
       "run_at": "document_idle"
     }
   ],
+  "incognito": "split",
   "background": {
     "service_worker": "assets/background.js"
   },
@@ -58,7 +60,7 @@
   "commands": {
     "open-palette": {
       "suggested_key": {
-        "default": "Ctrl+Shift+P",
+        "default": "Alt+P",
         "mac": "Command+Shift+P"
       },
       "description": "Open the tab command palette"

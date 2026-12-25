@@ -128,7 +128,6 @@ function parsePinnedTabs(value: unknown): PinnedTab[] {
       url: url || identity,
       title: "title" in tab && typeof tab.title === "string" ? tab.title : url || identity,
       hostname: "hostname" in tab && typeof tab.hostname === "string" ? tab.hostname : hostnameForPinnedTab(url || identity),
-      ...( "faviconUrl" in tab && typeof tab.faviconUrl === "string" ? { faviconUrl: tab.faviconUrl } : {}),
     }];
   });
 }

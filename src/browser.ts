@@ -5,7 +5,6 @@ export type BrowserHistoryItem = {
   id: string;
   url: string;
   title: string;
-  faviconUrl?: string;
   lastVisitTime?: number;
 };
 
@@ -49,8 +48,15 @@ export async function getBrowserHistory(query: string, maxResults = 8): Promise<
   return chrome.runtime.sendMessage({ type: "search-history", query, maxResults } satisfies BrowserMessage);
 }
 
-export async function activateTab(tab: PaletteTab) {
-  await chrome.runtime.sendMessage({ type: "activate-tab", tab } satisfies BrowserMessage);
+/** False when the tab could not be shown, for example because it was closed. */
+export async function activateTab(tab: PaletteTab): Promise<boolean> {
+  const response: unknown = await chrome.runtime.sendMessage({ type: "activate-tab", tab } satisfies BrowserMessage);
+  return typeof response === "object" && response !== null && "ok" in response && response.ok === true;
+}
+
+export async function getFavicons(pages: { url: string; version: string }[]): Promise<(string | null)[]> {
+  const response: unknown = await chrome.runtime.sendMessage({ type: "get-favicons", pages } satisfies BrowserMessage);
+  return Array.isArray(response) ? response : [];
 }
 
 type TabMuteResult = { ok: boolean; muted: boolean };
@@ -83,7 +89,6 @@ export async function setTabPinned(tab: PaletteTab | PinnedTab, pinned: boolean)
         url: tab.url,
         title: tab.title,
         hostname: tab.hostname,
-        ...(tab.faviconUrl ? { faviconUrl: tab.faviconUrl } : {}),
       }
     : tab;
   await chrome.runtime.sendMessage({ type: "set-tab-pinned", tab: savedTab, pinned } satisfies BrowserMessage);

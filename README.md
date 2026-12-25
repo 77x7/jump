@@ -3,7 +3,7 @@
 A keyboard-first Chromium extension with two fast ways to switch tabs:
 
 - **Thumbnail switcher**: press `Alt+Q` to browse open tabs visually.
-- **Search palette**: press `⌘ Shift P` on macOS or `Ctrl Shift P` on Windows/Linux to search open tabs or run a web search.
+- **Search palette**: press `⌘ Shift P` on macOS or `Alt+P` on Windows/Linux to search open tabs or run a web search.
 
 This is a fork of [DeepanshuMishraa/jump](https://github.com/DeepanshuMishraa/jump) with more customization, support for protected pages, better keyboard handling and faster opening. The [Chrome Web Store version](https://chromewebstore.google.com/detail/aphoamhbckckomhmpfgedaeppkcloaio) is the original extension, without these changes; to use the fork, [build it from source](#install).
 
@@ -69,10 +69,12 @@ Change any shortcut at `chrome://extensions/shortcuts`.
 
 | Command | Default |
 |---|---|
-| Search palette | `Ctrl+Shift+P` (`⌘+Shift+P` on macOS) |
+| Search palette | `Alt+P` (`⌘+Shift+P` on macOS) |
 | Thumbnail switcher | `Alt+Q` |
 | Pin or unpin the selected tab | `Alt+K` (`⌘+K` on macOS) |
 | Bookmark manager | `Alt+B` |
 | Close tab | not set |
+
+`Alt+P` replaces `Ctrl+Shift+P`, which Chrome on Windows and Linux keeps for printing. A shortcut you set yourself is not changed.
 
 `Alt+Q` is the switcher default because Chrome may reject `Ctrl+Tab` as an extension shortcut. You can try assigning `Ctrl+Tab` yourself.
